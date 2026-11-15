@@ -166,7 +166,7 @@ In the game's Extension Options, the Station Architect page has a Debug Level se
 
 ## Changelog
 
-### [1.41] - 2026-11-??
+### [1.41] - 2026-11-15
 
 - Changed
   - Depends on Extra UI API instead of Extra Data API
