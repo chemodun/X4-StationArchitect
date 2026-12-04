@@ -159,8 +159,11 @@ The manual route: [b]Add[/b] puts a row in the bill, with the category of the ro
 
 [h2][b]Options[/b][/h2]
 
-In the game's Extension Options, the Station Architect page has a Debug Level setting (None, Debug, Trace) for the game log.
-
+In the game's Extension Options, the Station Architect page has two settings:
+[list]
+[*] [b]Count research resources as station consumption[/b] (off by default): the game reports the resources of a research in progress as an hourly consumption of the station, the whole amount over the research time, so a short research with a large bill reads as millions per hour. Off, a plan leaves them out as the one-time need they are. On, a plan covers them with production modules.
+[*] [b]Debug Level[/b] (None, Debug, Trace) for the game log.
+[/list]
 [h2][b]Videos[/b][/h2]
 [list]
 [*] Intro video
@@ -180,6 +183,18 @@ In the game's Extension Options, the Station Architect page has a Debug Level se
 [/list]
 [h2][b]Changelog[/b][/h2]
 
+[h2][1.42] - 2026-12-??[/h2]
+[list]
+[*] Added
+[list]
+[*] Option [b]Count research resources as station consumption[/b], off by default
+[*] The game log's Debug level shows the panel's plan size, shortfalls and research use
+[/list]
+[*] Fixed
+[list]
+[*] A research in progress made the Wares tab plan thousands of modules
+[/list]
+[/list]
 [h2][1.41] - 2026-11-15[/h2]
 [list]
 [*] Changed
