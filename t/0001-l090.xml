@@ -63,6 +63,8 @@
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">İstasyon Mimarı</t>
+      <t id="90001">Araştırma kaynaklarını istasyon tüketimi olarak say</t>
+      <t id="90002">Kapalı: süren bir araştırmanın kaynakları tek seferlik bir ihtiyaçtır ve plana modül eklemez. Açık: oyunun bildirdiği gibi istasyonun saatlik tüketimi sayılır ve plan bunları üretim modülleriyle karşılar.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Hata ayıklama</t>

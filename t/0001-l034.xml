@@ -63,6 +63,8 @@
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Arquitecto de estaciones</t>
+      <t id="90001">Contar los recursos de investigación como consumo de la estación</t>
+      <t id="90002">Desactivado: los recursos de una investigación en curso son una necesidad puntual y no añaden módulos al plan. Activado: cuentan como consumo por hora de la estación, tal como lo indica el juego, y el plan los cubre con módulos de producción.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Depuración</t>

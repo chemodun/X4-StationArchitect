@@ -24,6 +24,7 @@
       <actions>
         <set_value name="$cfg" exact="table[
           $debugLevel = 'none',
+          $countResearch = 0,
         ]" />
         <do_if value="@player.entity.$StationArchitectConfig == null">
           <set_value name="player.entity.$StationArchitectConfig" exact="$cfg" />
@@ -46,8 +47,7 @@
       <cues>
         <cue name="Register_Menu" instantiate="true" version="1">
           <conditions>
-            <event_cue_signalled cue="@md.Simple_Menu_API.Reloaded" />
-            <check_value value="@md.Options_Helper.Add_Dropdown.exists" />
+            <event_cue_signalled cue="md.Simple_Menu_API.Reloaded" />
           </conditions>
           <actions>
             <signal_cue_instantly cue="md.Simple_Menu_API.Register_Options_Menu"
@@ -60,13 +60,26 @@
           </actions>
         </cue>
 
-        <cue name="Options_Menu" instantiate="true" version="2">
+        <cue name="Options_Menu" instantiate="true" version="3">
           <conditions>
             <event_cue_signalled />
           </conditions>
           <actions>
             <include_actions ref="Ensure_Config" />
             <set_value name="$cfg" exact="player.entity.$StationArchitectConfig" />
+
+            <run_actions ref="md.Options_Helper.Add_Title_Row">
+              <param name="title" value="{1972092448, 90000}" />
+            </run_actions>
+            <run_actions ref="md.Options_Helper.Add_Checkbox">
+              <param name="id" value="'countResearch'" />
+              <param name="col" value="1" />
+              <param name="textColSpan" value="11" />
+              <param name="text" value="{1972092448, 90001}" />
+              <param name="data" value="$cfg" />
+              <param name="handle" value="Handle_Checkbox_Changed" />
+              <param name="mouseOverText" value="{1972092448, 90002}" />
+            </run_actions>
 
             <run_actions ref="md.Options_Helper.Add_Title_Row">
               <param name="title" value="{1972092448, 90900}" />
@@ -124,6 +137,21 @@
             <raise_lua_event name="'StationArchitect.PlotDialog'" />
             <include_actions ref="ReadDebugChances" />
             <debug_text text="'StationArchitect: plot dialog requested in %s at %s'.[@event.param.$offsetcomponent.debugname, @event.param.$offset]" chance="$debugChance" />
+            <include_actions ref="ClearDebugChances" />
+          </actions>
+        </cue>
+
+        <cue name="Handle_Checkbox_Changed" instantiate="true" version="1">
+          <conditions>
+            <event_cue_signalled />
+          </conditions>
+          <actions>
+            <set_value name="$resultTable" exact="player.entity.$StationArchitectConfig" />
+            <include_actions ref="md.Options_Helper.Process_Checkbox_Changed" />
+            <remove_value name="$resultTable" />
+            <raise_lua_event name="'StationArchitect.ConfigChanged'" />
+            <include_actions ref="ReadDebugChances" />
+            <debug_text text="'StationArchitect: Options: %s set to %s'.[event.param.$echo.$valueId, @event.param.$checked]" chance="$debugChance" />
             <include_actions ref="ClearDebugChances" />
           </actions>
         </cue>

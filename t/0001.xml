@@ -63,6 +63,8 @@
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Station Architect</t>
+      <t id="90001">Count research resources as station consumption</t>
+      <t id="90002">Off: the resources of a research in progress are a one-time need and add no modules to a plan. On: they count as the station's hourly consumption, as the game reports it, and a plan covers them with production modules.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debug</t>

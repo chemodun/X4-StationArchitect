@@ -63,6 +63,8 @@
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architetto di stazioni</t>
+      <t id="90001">Conta le risorse di ricerca come consumi della stazione</t>
+      <t id="90002">Disattivato: le risorse di una ricerca in corso sono un fabbisogno una tantum e non aggiungono moduli al piano. Attivato: contano come consumo orario della stazione, come lo indica il gioco, e il piano le copre con moduli di produzione.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debug</t>

@@ -63,6 +63,8 @@
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architekt stanic</t>
+      <t id="90001">Počítat suroviny výzkumu jako spotřebu stanice</t>
+      <t id="90002">Vypnuto: suroviny probíhajícího výzkumu jsou jednorázová potřeba a nepřidávají do plánu žádné moduly. Zapnuto: počítají se jako hodinová spotřeba stanice, jak ji uvádí hra, a plán je pokryje výrobními moduly.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Ladění</t>

@@ -63,6 +63,8 @@
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architekt stacji</t>
+      <t id="90001">Licz surowce badań jako zużycie stacji</t>
+      <t id="90002">Wyłączone: surowce trwających badań to jednorazowa potrzeba i nie dodają modułów do planu. Włączone: liczą się jako godzinowe zużycie stacji, tak jak podaje je gra, a plan pokrywa je modułami produkcyjnymi.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debugowanie</t>

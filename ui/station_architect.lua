@@ -101,6 +101,7 @@ function sab.ReadConfig()
   local cfg = GetNPCBlackboard(sab.playerId, sab.configBlackboard)
   sab.cfg = (type(cfg) == "table") and cfg or {}
   sab.debugLevel = tostring(sab.cfg.debugLevel or "none")
+  sab.countResearch = sab.cfg.countResearch == true or sab.cfg.countResearch == 1
   sab.panelDirty = true
 end
 
@@ -2916,6 +2917,26 @@ local function syncDocks(t, plan)
   return docking
 end
 
+-- One debug line per changed panel plan: its size, the station's shortfalls behind it and the research use.
+function sab.LogPanelPlan(ctx, plan)
+  if sab.debugLevel == "none" then return end
+  local lacks, short, research, modules = plan.lacks or {}, {}, {}, 0
+  for w, n in pairs(lacks.wares or {}) do
+    local c = sab.planner.Current(ctx.station, w)
+    short[#short + 1] = string.format("%s %d (makes %d, uses %d)", w, n, c.production, c.consumption)
+  end
+  for w, n in pairs(ctx.station and sab.planner.ResearchUse(ctx.station) or {}) do research[#research + 1] = string.format("%s %d", w, n) end
+  table.sort(short)
+  table.sort(research)
+  for _, n in pairs(plan.counts or {}) do modules = modules + n end
+  local line = string.format("panel plan for %s: %d modules to add, workforce short %d; shortfalls /h: %s; research use /h (%s): %s",
+    tostring(ctx.station), modules, lacks.workforce or 0, #short > 0 and table.concat(short, ", ") or "none",
+    sab.countResearch and "counted" or "left out", #research > 0 and table.concat(research, ", ") or "none")
+  if line == sab.lastPlanLine then return end
+  sab.lastPlanLine = line
+  sab.Debug("%s", line)
+end
+
 -- The target form from y down: the Wares form (the editor of the next ware goal with its Add button, the added
 -- goals under their header, one slider row each, its value the count from the station's own up, released there it
 -- is removed; scrolls past MAX_GOAL_ROWS) or the Ships form (addShipRows, alike); the special resource modules, the
@@ -3075,6 +3096,7 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
     row[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 125)), tostring(plan)), { color = Color["text_warning"] })
     return nil, tabOrder, ptable.properties.y + ptable:getVisibleHeight() + Helper.borderSize
   end
+  sab.LogPanelPlan(ctx, plan)
   -- a producer of a non-goal ware can be unchecked: its ware is bought, its row stays with the count it would take
   local optional = plan.optional or {}
   for _, b in ipairs(sab.planner.Bill(plan, true)) do

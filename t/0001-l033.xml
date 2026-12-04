@@ -63,6 +63,8 @@
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architecte de station</t>
+      <t id="90001">Compter les ressources de recherche comme consommation de la station</t>
+      <t id="90002">Désactivé : les ressources d'une recherche en cours sont un besoin ponctuel et n'ajoutent aucun module au plan. Activé : elles comptent comme consommation horaire de la station, telle que le jeu l'indique, et le plan les couvre par des modules de production.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Débogage</t>

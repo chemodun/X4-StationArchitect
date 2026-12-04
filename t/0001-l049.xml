@@ -63,6 +63,8 @@
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Stationsarchitekt</t>
+      <t id="90001">Forschungsressourcen als Verbrauch der Station zählen</t>
+      <t id="90002">Aus: Die Ressourcen einer laufenden Forschung sind ein einmaliger Bedarf und fügen dem Plan keine Module hinzu. An: Sie zählen als stündlicher Verbrauch der Station, wie das Spiel ihn angibt, und der Plan deckt sie mit Produktionsmodulen.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debug</t>

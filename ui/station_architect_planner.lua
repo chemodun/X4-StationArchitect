@@ -38,9 +38,11 @@ ffi.cdef [[
   double GetContainerWareProduction(UniverseID containerid, const char* wareid, bool ignorestate);
   uint32_t GetNumBlueprints(const char* set, const char* category, const char* macroname);
   uint32_t GetNumProductionMethodResources(const char* wareid, const char* productionmethod);
+  uint32_t GetNumResearchModules(UniverseID containerid);
   uint32_t GetNumStationModules(UniverseID stationid, bool includeconstructions, bool includewrecks);
   ProductionMethodInfo3 GetProductionMethodInfo2(const char* wareid, const char* productionmethod);
   uint32_t GetProductionMethodResources(UIWareAmount* result, uint32_t resultlen, const char* wareid, const char* productionmethod);
+  uint32_t GetResearchModules(UniverseID* result, uint32_t resultlen, UniverseID containerid);
   uint32_t GetStationModules(UniverseID* result, uint32_t resultlen, UniverseID stationid, bool includeconstructions, bool includewrecks);
   WorkForceInfo GetWorkForceInfo(UniverseID containerid, const char* raceid);
 ]]
@@ -1528,6 +1530,32 @@ local function processingBalance(cat, macro, ware)
   return prod, cons
 end
 
+-- ware -> the hourly rate the engine's container consumption holds for a queued research: its one-off
+-- resources over the research time; left out of the balance unless the countResearch option is on.
+local function researchUse(station)
+  local memo, key = frameMemo("research"), tostring(station)
+  if memo[key] then return memo[key] end
+  local use = {}
+  local n = C.GetNumResearchModules(station)
+  if n > 0 then
+    local buf = ffi.new(IDS, n)
+    n = C.GetResearchModules(buf, n, station)
+    for i = 0, tonumber(n) - 1 do
+      local data = GetProductionModuleData(ConvertStringTo64Bit(tostring(buf[i]))) or {}
+      local cycle = tonumber(data.cycletime) or 0
+      if data.blueprintware and cycle > 0 then
+        local resources = GetWareData(data.blueprintware, "resources")
+        for _, r in ipairs(type(resources) == "table" and resources or {}) do
+          use[r.ware] = (use[r.ware] or 0) + r.amount * 3600 / cycle
+        end
+      end
+    end
+  end
+  memo[key] = use
+  return use
+end
+planner.ResearchUse = researchUse
+
 -- The current hourly balance of a ware on an existing station at nominal rates (a waiting module counts),
 -- workforce use included, plus what the open build menu's plan still has to build (planned entries and modules
 -- under construction): producers at the workforce fraction the whole plan's habitats house and the sunlight,
@@ -1538,7 +1566,8 @@ function planner.Current(station, ware)
   local memo, key = frameMemo("current"), tostring(station) .. "|" .. ware
   if memo[key] then return memo[key] end
   local production = tonumber(C.GetContainerWareProduction(station, ware, true)) or 0
-  local consumption = (tonumber(C.GetContainerWareConsumption(station, ware, true)) or 0) + (Helper.getWorkforceConsumption(station, ware) or 0)
+  local engineUse = (tonumber(C.GetContainerWareConsumption(station, ware, true)) or 0) - (not sab.countResearch and researchUse(station)[ware] or 0)
+  local consumption = math.max(0, engineUse) + (Helper.getWorkforceConsumption(station, ware) or 0)
   local pending, modules, converted = 0, 0, 0
   local menu = sab.menu
   local inMenu = menu and menu.shown and menu.holomap ~= 0 and menu.container == station
