@@ -149,6 +149,8 @@ The manual route: **Add** puts a row in the bill, with the category of the row a
 
 In the game's Extension Options, the Station Architect page has two settings:
 
+![The Station Architect page in the Extension Options](docs/images/options_page.png)
+
 - **Count research resources as station consumption** (off by default): the game reports the resources of a research in progress as an hourly consumption of the station, the whole amount over the research time, so a short research with a large bill reads as millions per hour. Off, a plan leaves them out as the one-time need they are. On, a plan covers them with production modules.
 - **Debug Level** (None, Debug, Trace) for the game log.
 
