@@ -169,7 +169,7 @@ In the game's Extension Options, the Station Architect page has two settings:
 
 ## Changelog
 
-### [1.42] - 2026-12-??
+### [1.42] - 2026-12-05
 
 - Added
   - Option **Count research resources as station consumption**, off by default
