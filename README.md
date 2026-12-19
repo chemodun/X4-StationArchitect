@@ -21,9 +21,8 @@ Tell the build menu what your station should produce or build: this extension wo
 ## Limitations
 
 - Works only inside the open build menu of a station you own, with your own blueprints.
-- This mod requires `Protected UI Mode` in the game's Extensions settings to be disabled.
-- Windows version of the game only: the placement route reads the game's own editor in memory, which the native Linux build does not expose the same way. The Windows game running on Linux through Proton or Wine should work.
-- Verified on the 8.00 and 9.00 builds of the game. On a build it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and Run stays off; nothing else in the build menu changes.
+- Works on the Windows game and on the native Linux game. On the native Linux build only 9.00 is known. The Windows game running on Linux through Proton or Wine should work as on Windows.
+- Verified on the Windows 8.00 and 9.00 builds and on the native Linux 9.00 build of the game. On a build it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and Run stays off; nothing else in the build menu changes.
 - The plot is limited to the game's 20 km: a layout that needs more, docks and piers included, is refused before anything is placed. When the docks and piers are what does not fit, lower the **Docking** sliders.
 - Extralarge modules are never planned. Vanilla has none among its blueprints; some total conversions add station-sized ones, and the plan takes the smaller modules instead.
 - Ship build times assume the station has its build drones; a shipyard without them builds several times slower than planned.
@@ -34,7 +33,7 @@ Tell the build menu what your station should produce or build: this extension wo
 
 ## Requirements
 
-- **X4: Foundations**: Version **8.00** or higher, Windows version.
+- **X4: Foundations**: Version **8.00** or higher; the native Linux version **9.00**.
 - **Mod Support APIs**: Version **1.95** or higher by [SirNukes](https://next.nexusmods.com/profile/sirnukes?gameId=2659).
   - Available on Steam: [SirNukes Mod Support APIs](https://steamcommunity.com/sharedfiles/filedetails/?id=2042901274)
   - Available on Nexus Mods: [Mod Support APIs](https://www.nexusmods.com/x4foundations/mods/503)
@@ -47,7 +46,7 @@ Tell the build menu what your station should produce or build: this extension wo
 - **Lua Log API**: Version **1.00** or higher by [Chem O`Dun](https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659).
   - Available on Steam: [Lua Log API](https://steamcommunity.com/sharedfiles/filedetails/?id=3823580916)
   - Available on Nexus Mods: [Lua Log API](https://www.nexusmods.com/x4foundations/mods/2473)
-- **Extra UI API**: Version **1.00** or higher by [Chem O`Dun](https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659).
+- **Extra UI API**: Version **1.07** or higher by [Chem O`Dun](https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659).
   - Available on Steam: [Extra UI API](https://steamcommunity.com/sharedfiles/filedetails/?id=3839783822)
   - Available on Nexus Mods: [Extra UI API](https://www.nexusmods.com/x4foundations/mods/2602)
 
@@ -172,10 +171,14 @@ In the game's Extension Options, the Station Architect page has two settings:
 
 ## Changelog
 
-### [1.43] - 2026-12-??
+### [1.43] - 2026-12-20
 
 - Added
   - The panel stays collapsed while Station Build Order changes a build order
+  - Works on the native Linux version of the game, 9.00
+- Changed
+  - The game's Protected UI Mode no longer has to be off
+  - Needs Extra UI API 1.07 or higher
 
 ### [1.42] - 2026-12-05
 

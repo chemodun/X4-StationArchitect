@@ -3,12 +3,12 @@
   id="ws_3827769999"
   name="Station Architect"
   author="Chem O`Dun"
-  version="142"
-  date="2026-12-05"
+  version="143"
+  date="2026-12-20"
   save="false"
   sync="false"
   enabled="true"
-  lastupdate="1796463088"
+  lastupdate="1797720779"
   description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is bought until you press Confirm.">
   <text language="7"
     description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is bought until you press Confirm."></text>
@@ -62,5 +62,5 @@
   <dependency id="ws_3715253556" optional="false" name="Options Helper" version="110"></dependency>
   <dependency id="ws_3770927339" optional="false" name="Print Extension List" version="100"></dependency>
   <dependency id="ws_3823580916" optional="false" name="Lua Log API" version="100"></dependency>
-  <dependency id="ws_3839783822" optional="false" name="Extra UI API" version="100"></dependency>
+  <dependency id="ws_3839783822" optional="false" name="Extra UI API" version="107"></dependency>
 </content>
