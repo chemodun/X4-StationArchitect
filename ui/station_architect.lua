@@ -1912,6 +1912,12 @@ end
 -- { macro, pos = { x, y, z } in the plan's frame, rows = rotation or nil, entryIdx = the entry the snap
 -- must land on or nil, free = drop without a snap } for a pose.
 
+-- Station Build Order's mode locks every other plan edit: no run starts and the panel stays folded meanwhile.
+local SBO_PAGE = 1972092455
+local function reorderMode()
+  return StationBuildOrder ~= nil and StationBuildOrder.mode ~= nil
+end
+
 -- A bill { { macro, count } } becomes pack items: inner modules first, largest first, then the outer ones.
 -- A bill whose entries carry a turn (planner.Turns) keeps its order: it is the build order.
 -- A connector in the bill sets the type the packer grows outward with instead of being an item.
@@ -1971,6 +1977,10 @@ end
 function sab.StartRun(items, connector, turns, gridRoute, opts)
   if sab.run then
     sab.Error("a run is already active")
+    return false
+  end
+  if reorderMode() then
+    sab.Debug("run refused: Station Build Order's build order mode is on")
     return false
   end
   local menu = sab.menu
@@ -3229,7 +3239,8 @@ function sab.DisplayPanel()
   local title = head:addRow(true, { bgColor = Color["row_title_background"] })
   title[1]:setColSpan(2):createText(ReadText(PAGE, 100), Helper.headerRowCenteredProperties)
   title[3]:createButton({ height = buttonHeight, width = buttonHeight, bgColor = Color["row_title_background"],
-    mouseOverText = ReadText(PAGE, sab.expanded and 127 or 126) })
+    active = function() return sab.expanded or not reorderMode() end,
+    mouseOverText = (not sab.expanded and reorderMode()) and ReadText(SBO_PAGE, 115) or ReadText(PAGE, sab.expanded and 127 or 126) })
       :setIcon(sab.expanded and "widget_arrow_up_01" or "widget_arrow_down_01")
   title[3].handlers.onClick = function()
     sab.expanded = not sab.expanded

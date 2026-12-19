@@ -30,6 +30,7 @@ Tell the build menu what your station should produce or build: this extension wo
 - Docks and storage are sized for a target's whole output, as if all of it sells. A module far above vanilla rates (some modded mining modules make millions of units per hour) can then bring dozens of piers, dock areas and storage modules when its ware is a target, an existing station's starting target included: pick a smaller kind of module in the ware list where it offers one, or lower the **Docking** sliders and **Storage, hours of flow** to the trade you expect.
 - Such a module that only feeds the production chain runs part-time and gets a warning, but **Workforce** still houses all its workers; if a smaller variant is among your blueprints, the plan takes that one.
 - A module the game's editor refuses is never dropped silently: the placement starts over once, and a second refusal removes every module placed.
+- With Station Build Order, the panel cannot be expanded while a build order is changed there, and the build order cannot be changed while the panel is expanded or at work.
 
 ## Requirements
 
@@ -170,6 +171,11 @@ In the game's Extension Options, the Station Architect page has two settings:
 - [SirNukes](https://next.nexusmods.com/profile/sirnukes?gameId=2659) for the Mod Support APIs that power the UI hooks.
 
 ## Changelog
+
+### [1.43] - 2026-12-??
+
+- Added
+  - The panel stays collapsed while Station Build Order changes a build order
 
 ### [1.42] - 2026-12-05
 
