@@ -53,15 +53,15 @@
       <t id="158">Кораби %s на час \(сега %s\)</t>
       <t id="159">%s \(сега %s\)</t>
       <t id="162">Презареждания %s на час \(сега %s\)</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">Поставянето на %s се провали два пъти, всички поставени модули бяха премахнати</t>
+      <t id="164">%s от %s докови зони и пирсове не намират място в рамките на лимита на парцела от %s км: нищо не е поставено</t>
       <t id="165">Запази часовете на склада за следващите станции</t>
       <t id="166">Допълнителна такса за лиценз за парцел</t>
       <t id="167">Спряно поради грешка, вижте дневника: поставени %s, неуспешни %s</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s от %s докови зони и пирсове не намират място в рамките на лимита на парцела от %s км</t>
+      <t id="169">%s докови зони и пирсове са пропуснати поради липса на място</t>
+      <t id="170">%s: място около станцията за %s от %s, нужни за търговията</t>
+      <t id="171">Броят се ограничава до мястото около станцията, след като парцелът бъде поставен</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Архитект на станции</t>

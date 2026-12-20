@@ -53,15 +53,15 @@
       <t id="158">%s 飛船每小時（目前 %s）</t>
       <t id="159">%s（目前 %s）</t>
       <t id="162">%s 補給每小時（目前 %s）</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">%s 兩次放置失敗，已移除所有已放置的模塊</t>
+      <t id="164">%s/%s 個停泊區和碼頭在 %s km 規劃上限內沒有空間：未放置任何內容</t>
       <t id="165">為以後的空間站保留倉儲小時數</t>
       <t id="166">額外的規劃許可證費用</t>
       <t id="167">因錯誤已停止，請查看日誌：已放置 %s，失敗 %s</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s/%s 個停泊區和碼頭在 %s km 規劃上限內沒有空間</t>
+      <t id="169">因空間不足，省略了 %s 個停泊區和碼頭</t>
+      <t id="170">%s：空間站周圍的空間可容納 %s 個，貿易需要 %s 個</t>
+      <t id="171">規劃放置後，數量將受限於空間站周圍的空間</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">空間站建築師</t>

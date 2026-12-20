@@ -53,15 +53,15 @@
       <t id="158">%s 함선/시간 \(현재 %s\)</t>
       <t id="159">%s \(현재 %s\)</t>
       <t id="162">%s 재보급/시간 \(현재 %s\)</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">%s 배치가 두 번 실패하여 배치된 모든 모듈을 제거했습니다</t>
+      <t id="164">도크 구역과 부두 %s/%s개가 %s km 부지 한도 안에 들어갈 공간이 없습니다: 아무것도 배치되지 않음</t>
       <t id="165">저장 공간 시간 수를 이후 스테이션에도 유지</t>
       <t id="166">추가 부지 면허 수수료</t>
       <t id="167">오류로 중지됨, 로그를 확인하세요: 배치 %s, 실패 %s</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">도크 구역과 부두 %s/%s개가 %s km 부지 한도 안에 들어갈 공간이 없습니다</t>
+      <t id="169">공간 부족으로 도크 구역과 부두 %s개 제외됨</t>
+      <t id="170">%s: 스테이션 주변 공간 %s개 (무역에 필요한 수 %s개)</t>
+      <t id="171">부지를 배치하면 수량이 스테이션 주변 공간에 맞게 제한됩니다</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">스테이션 건축가</t>

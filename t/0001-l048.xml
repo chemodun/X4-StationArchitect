@@ -53,15 +53,15 @@
       <t id="158">Statki %s na godzinę \(teraz %s\)</t>
       <t id="159">%s \(teraz %s\)</t>
       <t id="162">Zaopatrzenia %s na godzinę \(teraz %s\)</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">Umieszczenie %s nie powiodło się dwa razy, usunięto wszystkie umieszczone moduły</t>
+      <t id="164">%s z %s obszarów doku i mol nie mieści się w limicie działki %s km: nic nie umieszczono</t>
       <t id="165">Zachowaj godziny magazynu dla kolejnych stacji</t>
       <t id="166">Dodatkowa opłata za licencję na działkę</t>
       <t id="167">Zatrzymano z powodu błędu, zobacz dziennik: umieszczono %s, nieudane %s</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s z %s obszarów doku i mol nie mieści się w limicie działki %s km</t>
+      <t id="169">Pominięto %s obszarów doku i mol z braku miejsca</t>
+      <t id="170">%s: miejsce wokół stacji na %s z %s potrzebnych do handlu</t>
+      <t id="171">Liczby są ograniczone do miejsca wokół stacji po umieszczeniu działki</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architekt stacji</t>

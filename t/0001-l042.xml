@@ -53,15 +53,15 @@
       <t id="158">Lodě %s za hodinu \(nyní %s\)</t>
       <t id="159">%s \(nyní %s\)</t>
       <t id="162">Doplnění zásob %s za hodinu \(nyní %s\)</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">Umístění %s dvakrát selhalo, všechny umístěné moduly byly odstraněny</t>
+      <t id="164">%s z %s oblastí doků a mol se nevejde do limitu parcely %s km: nic nebylo umístěno</t>
       <t id="165">Ponechat hodiny skladu pro další stanice</t>
       <t id="166">Dodatečný poplatek za licenci parcely</t>
       <t id="167">Zastaveno kvůli chybě, viz protokol: umístěno %s, selhalo %s</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s z %s oblastí doků a mol se nevejde do limitu parcely %s km</t>
+      <t id="169">%s oblastí doků a mol vynecháno pro nedostatek místa</t>
+      <t id="170">%s: místo kolem stanice pro %s z %s, které potřebuje obchod</t>
+      <t id="171">Počty jsou omezeny místem kolem stanice, jakmile je parcela umístěna</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architekt stanic</t>

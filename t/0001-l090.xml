@@ -53,15 +53,15 @@
       <t id="158">Saat başına %s gemi \(şu an %s\)</t>
       <t id="159">%s \(şu an %s\)</t>
       <t id="162">Saat başına %s ikmal \(şu an %s\)</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">%s iki kez yerleştirilemedi, yerleştirilen tüm modüller kaldırıldı</t>
+      <t id="164">%s / %s dok alanı ve iskele %s km arazi sınırı içinde yer bulamıyor: hiçbir şey yerleştirilmedi</t>
       <t id="165">Depolama saatlerini sonraki istasyonlar için koru</t>
       <t id="166">Ek arazi ruhsatı ücreti</t>
       <t id="167">Bir hata nedeniyle durduruldu, günlüğe bakın: yerleştirilen %s, başarısız %s</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s / %s dok alanı ve iskele %s km arazi sınırı içinde yer bulamıyor</t>
+      <t id="169">%s dok alanı ve iskele yer olmadığı için dışarıda bırakıldı</t>
+      <t id="170">%s: istasyon çevresinde %s adet için yer var, ticaretin ihtiyacı %s</t>
+      <t id="171">Arazi yerleştirildikten sonra sayılar istasyon çevresindeki yerle sınırlanır</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">İstasyon Mimarı</t>

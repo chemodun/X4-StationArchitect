@@ -53,15 +53,15 @@
       <t id="158">Кораблі %s на годину \(зараз %s\)</t>
       <t id="159">%s \(зараз %s\)</t>
       <t id="162">Поповнення припасів %s на годину \(зараз %s\)</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">Розміщення %s двічі не вдалося, усі розміщені модулі видалено</t>
+      <t id="164">%s з %s зон стикування та пірсів не мають місця в межах ліміту ділянки %s км: нічого не розміщено</t>
       <t id="165">Зберегти години сховища для наступних станцій</t>
       <t id="166">Додаткова плата за ліцензію на ділянку</t>
       <t id="167">Зупинено через помилку, див. журнал: розміщено %s, невдало %s</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s з %s зон стикування та пірсів не мають місця в межах ліміту ділянки %s км</t>
+      <t id="169">%s зон стикування та пірсів пропущено через брак місця</t>
+      <t id="170">%s: місце навколо станції для %s з %s, потрібних для торгівлі</t>
+      <t id="171">Кількості обмежуються місцем навколо станції, щойно ділянку розміщено</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Архітектор станцій</t>

@@ -53,15 +53,15 @@
       <t id="158">%s-Schiffe pro Stunde \(jetzt %s\)</t>
       <t id="159">%s \(jetzt %s\)</t>
       <t id="162">%s-Aufstockungen pro Stunde \(jetzt %s\)</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">Platzierung von %s zweimal fehlgeschlagen, alle platzierten Module wurden entfernt</t>
+      <t id="164">%s von %s Dockbereichen und Raumpieren finden keinen Platz innerhalb der Bauplatzgrenze von %s km: nichts platziert</t>
       <t id="165">Lagerstunden für spätere Stationen beibehalten</t>
       <t id="166">Zusätzliche Gebühr für die Baugrundlizenz</t>
       <t id="167">Wegen eines Fehlers angehalten, siehe Protokoll: %s platziert, %s fehlgeschlagen</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s von %s Dockbereichen und Raumpieren finden keinen Platz innerhalb der Bauplatzgrenze von %s km</t>
+      <t id="169">%s Dockbereiche und Raumpiere aus Platzmangel ausgelassen</t>
+      <t id="170">%s: Platz um die Station für %s der %s, die der Handel braucht</t>
+      <t id="171">Die Anzahlen werden auf den Platz um die Station begrenzt, sobald der Bauplatz platziert ist</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Stationsarchitekt</t>

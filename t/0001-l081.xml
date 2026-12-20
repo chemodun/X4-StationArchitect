@@ -53,15 +53,15 @@
       <t id="158">%s 艦船/時間（現在 %s）</t>
       <t id="159">%s（現在 %s）</t>
       <t id="162">%s 再補給/時間（現在 %s）</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">%s の配置に2回失敗したため、配置済みのモジュールをすべて削除しました</t>
+      <t id="164">ドックエリアと桟橋 %s/%s 個が %s km の建築計画上限内に収まりません: 何も配置していません</t>
       <t id="165">保管庫の時間数を今後のステーションにも使用</t>
       <t id="166">追加のプロットライセンス料</t>
       <t id="167">エラーで停止しました。ログを参照してください: 配置 %s、失敗 %s</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">ドックエリアと桟橋 %s/%s 個が %s km の建築計画上限内に収まりません</t>
+      <t id="169">スペース不足のため、ドックエリアと桟橋 %s 個を除外しました</t>
+      <t id="170">%s: ステーション周辺に %s 個分の空き (交易に必要なのは %s 個)</t>
+      <t id="171">建築計画を配置した後、数はステーション周辺の空きに合わせて制限されます</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">ステーション建築家</t>

@@ -53,15 +53,15 @@
       <t id="158">%s 飞船每小时（当前 %s）</t>
       <t id="159">%s（当前 %s）</t>
       <t id="162">%s 补给每小时（当前 %s）</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">%s 两次放置失败，已移除所有已放置的模块</t>
+      <t id="164">%s/%s 个停靠区和码头在 %s km 规划上限内没有空间：未放置任何内容</t>
       <t id="165">为以后的空间站保留仓储小时数</t>
       <t id="166">额外的规划许可证费用</t>
       <t id="167">因错误已停止，请查看日志：已放置 %s，失败 %s</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s/%s 个停靠区和码头在 %s km 规划上限内没有空间</t>
+      <t id="169">因空间不足，省略了 %s 个停靠区和码头</t>
+      <t id="170">%s：空间站周围的空间可容纳 %s 个，贸易需要 %s 个</t>
+      <t id="171">规划放置后，数量将受限于空间站周围的空间</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">空间站建筑师</t>

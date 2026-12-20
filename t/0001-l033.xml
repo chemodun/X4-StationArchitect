@@ -53,15 +53,15 @@
       <t id="158">Vaisseaux %s par heure \(actuellement %s\)</t>
       <t id="159">%s \(actuellement %s\)</t>
       <t id="162">Ravitaillements %s par heure \(actuellement %s\)</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">Le placement de %s a échoué deux fois, tous les modules placés ont été retirés</t>
+      <t id="164">%s des %s zones d'amarrage et jetées ne trouvent pas de place dans la limite de terrain de %s km : rien n'a été placé</t>
       <t id="165">Conserver les heures de stockage pour les stations suivantes</t>
       <t id="166">Frais supplémentaires de licence de terrain</t>
       <t id="167">Arrêté sur une erreur, voir le journal : %s placés, %s échoués</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s des %s zones d'amarrage et jetées ne trouvent pas de place dans la limite de terrain de %s km</t>
+      <t id="169">%s zones d'amarrage et jetées laissées de côté faute de place</t>
+      <t id="170">%s : place autour de la station pour %s des %s requis par le commerce</t>
+      <t id="171">Les nombres sont limités à la place autour de la station une fois le terrain placé</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architecte de station</t>

@@ -53,15 +53,15 @@
       <t id="158">Naves %s por hora \(agora %s\)</t>
       <t id="159">%s \(agora %s\)</t>
       <t id="162">Reposições %s por hora \(agora %s\)</t>
-      <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="163">A colocação de %s falhou duas vezes, todos os módulos colocados foram removidos</t>
+      <t id="164">%s de %s áreas de atracação e píers não cabem no limite de terreno de %s km: nada foi colocado</t>
       <t id="165">Manter as horas de armazenamento para as próximas estações</t>
       <t id="166">Taxa adicional de licença de terreno</t>
       <t id="167">Interrompido por um erro, veja o registro: %s colocados, %s falhos</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
-      <t id="170">%s: room around the station for %s of the %s the trade needs</t>
-      <t id="171">The counts are capped at the room around the station once the plot is placed</t>
+      <t id="168">%s de %s áreas de atracação e píers não cabem no limite de terreno de %s km</t>
+      <t id="169">%s áreas de atracação e píers deixados de fora por falta de espaço</t>
+      <t id="170">%s: espaço ao redor da estação para %s dos %s que o comércio precisa</t>
+      <t id="171">As quantidades são limitadas ao espaço ao redor da estação depois que o terreno é posicionado</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Arquiteto de Estações</t>
