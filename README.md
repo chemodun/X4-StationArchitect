@@ -131,7 +131,7 @@ Right-click empty space in a sector on the map and choose **Plan a station here*
 
 ![The map's context menu on empty space](docs/images/map_context_menu.png)
 
-The dialog has the same **Wares** and **Ships** tabs, plus **Preset for all station modules** (the loadout of the new modules). Its **Docking** counts are what the trade needs: the room around the station can be checked only once the plot is placed.
+The dialog has the same **Wares** and **Ships** tabs, plus **Preset for all station modules** (the loadout of the new modules). Its **Docking** sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds.
 
 ![The map dialog for a new station](docs/images/map_dialog.png)
 
@@ -139,7 +139,7 @@ OK closes the dialog and puts the game's own plot box on your cursor, as the Plo
 
 ![The plot box on the cursor after OK](docs/images/map_plot_placement.png)
 
-The build menu then opens, the room around the station is checked for the docks, and the run starts with their counts capped at it. The plot starts at 1 km and grows with the modules; **Confirm module changes** stays your click.
+The build menu then opens and the run starts. The plot starts at 1 km and grows with the modules; **Confirm module changes** stays your click.
 
 ### Bill
 
@@ -179,7 +179,7 @@ In the game's Extension Options, the Station Architect page has two settings:
 
 - Added
   - **Docking** sliders stop at the piers and dock areas the room around the station takes, and a line says how many fit of what the trade needs
-  - A new station from the map checks that room before its run starts and caps its docks the same way
+  - The map dialog for a new station checks that room too, so its **Docking** sliders show the counts the run builds
 - Changed
   - Fewer connection structures: a module takes a place one connection structure away first, a longer chain only where the short one would make the station taller
   - A new station is laid out long enough for its longest module to lie flat beside the root column

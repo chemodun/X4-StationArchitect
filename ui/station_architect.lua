@@ -2053,20 +2053,22 @@ end
 
 -- *** the dock room ***
 -- Before a run, the docks the faces outside the block take: grid.Room over frames on the run's own setup, no plot
--- change; the panel's job restarts when the plan or the editor's plan changes and pauses while a run is on; a new
--- plot's run waits for its own (StartPending). Its fit reaches the plan as target.room (TargetSpec). sab.room =
--- { key, station, co, result }, dropped with the build menu.
+-- change; the panel's job restarts when the plan or the editor's plan changes and pauses while a run is on; the map
+-- dialog's runs on an empty station; a new plot's run waits for its own (StartPending). Its fit reaches the plan as
+-- target.room (TargetSpec). sab.room = { key, station, co, result }, dropped with the build menu.
 
 -- A run's grid setup for the bill without the run: items, plan state, kit, seed or detached root, root pier; nil
--- when the run would pack without the grid.
-local function dryRun(bill, moduleRace)
-  local editor = sab.Editor()
-  if not (editor and macroDataOk()) then return nil end
+-- when the run would pack without the grid. spot: an empty station, no editor read (the map dialog).
+local function dryRun(bill, moduleRace, spot)
+  local editor = not spot and sab.Editor() or nil
+  if not ((spot or editor) and macroDataOk()) then return nil end
   local items = billItems(bill, true)
   if not items[1] then return nil end
-  local run = { items = items, moduleRace = moduleRace, gridRoute = true, dry = true }
-  readPlanState(run, editor)
-  if engineLost then return nil end
+  local run = { items = items, moduleRace = moduleRace, gridRoute = true, dry = true, n = 0 }
+  if editor then
+    readPlanState(run, editor)
+    if engineLost then return nil end
+  end
   run.fromEmpty = run.n == 0
   wantConns(items, true)
   pickKit(run)
@@ -2080,43 +2082,47 @@ local function dryRun(bill, moduleRace)
 end
 
 -- A plan's room job, every dock kind at its whole need, so the player's counts and the cap leave it as it is; a new
--- one when the plan, race or the editor's plan changed, none without a dock. True when sab.room's result is this
--- plan's.
-local function roomJob(station, spec, plan)
+-- one when the plan, race or the editor's plan changed, none without a dock. An empty plan's room is any station's,
+-- so the map dialog's (spot) carries to the plot placed from it. True when sab.room's result is this plan's.
+local function roomJob(station, spec, plan, spot)
   local counts, docks = {}, false
   for macro, n in pairs(plan.counts or {}) do counts[macro] = n end
   for _, d in pairs(plan.docking or {}) do
     counts[d.macro] = d.max > d.have and d.max - d.have or nil
     docks = docks or d.max > d.have
   end
-  local parts = { tostring(station), tostring(spec.moduleRace) }
+  local entries = spot and {} or sab.ReadPlan()
+  local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace) }
   for macro, n in pairs(counts) do parts[#parts + 1] = macro .. "=" .. n end
   table.sort(parts)
-  for _, e in ipairs(sab.ReadPlan()) do parts[#parts + 1] = e.macro end
+  for _, e in ipairs(entries) do parts[#parts + 1] = e.macro end
   local key = table.concat(parts, ";")
   local R = sab.room
-  if R and R.key == key then return R.result ~= nil end
+  if R and R.key == key then
+    R.station = station
+    return R.result ~= nil
+  end
   local bill = docks and sab.planner.Turns(setmetatable({ counts = counts }, { __index = plan })) or nil
   local race = spec.moduleRace
   -- the setup runs in the job's first frame: a slider drag replaces the job before it costs a frame
   ---@async
   local function job()
-    local run = dryRun(bill, race)
+    local run = dryRun(bill, race, spot)
     return run and sab.grid.Room(run)
   end
   sab.room = { key = key, station = station, co = bill and coroutine.create(job) or nil }
   return false
 end
 
--- The panel plan's room job; a pending new plot's own job stays.
-function sab.RoomUpdate(ctx, spec, plan)
+-- The panel plan's room job, or the map dialog's (spot); a pending new plot's own job stays.
+function sab.RoomUpdate(ctx, spec, plan, spot)
   local menu = sab.menu
   if sab.run or sab.pendingTarget then return true end
-  if not (plan and menu and menu.shown and menu.holomap ~= 0) then return false end
-  return roomJob(ctx.station, spec, plan)
+  if not (plan and (spot or menu and menu.shown and menu.holomap ~= 0)) then return false end
+  return roomJob(ctx.station, spec, plan, spot)
 end
 
--- One frame of the room job; the panel redraws once it is done.
+-- One frame of the room job; the panel and the map dialog redraw once it is done.
 function sab.RoomStep()
   local R = sab.room
   if not (R and R.co) then return end
@@ -2138,6 +2144,7 @@ function sab.RoomStep()
     end
     sab.Debug("dock room: footprint %s, %s", tostring(result.shape), #cut > 0 and table.concat(cut, ", ") or "every dock fits")
     sab.panelDirty = true
+    if sab.dialog then sab.dialogDirty = true end
   end
 end
 
@@ -3086,8 +3093,8 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
   local choices = targetChoices(cat, ctx)
   local spec = sab.TargetSpec(ctx)
   local ok, plan = pcall(sab.planner.Plan, spec)
-  if key == "panel" and type(plan) == "table" then
-    local rok, fresh = pcall(sab.RoomUpdate, ctx, spec, plan)
+  if (key == "panel" or key == "dialog") and type(plan) == "table" then
+    local rok, fresh = pcall(sab.RoomUpdate, ctx, spec, plan, key == "dialog")
     if not rok then
       sab.Error("dock room update failed: %s", tostring(fresh))
     elseif spec.room and not fresh then
@@ -3233,18 +3240,13 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
         end
       end
     end
-    -- where the faces outside the block take fewer docks than the trade needs; a new plot's room is known only
-    -- once the plot is placed
+    -- where the faces outside the block take fewer docks than the trade needs
     for _, kind in ipairs({ "area", "pier" }) do
       local d = docking[kind]
       if d and d.room and d.room < d.max then
         row = dtable:addRow(false, {})
         row[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 170)), cat.byMacro[d.macro].name, d.room, d.max), { wordwrap = true })
       end
-    end
-    if key == "dialog" then
-      row = dtable:addRow(false, {})
-      row[1]:setColSpan(4):createText(ReadText(PAGE, 171), { wordwrap = true })
     end
     y = dtable.properties.y + dtable:getVisibleHeight() + Helper.borderSize
   end
@@ -3535,6 +3537,7 @@ end
 function sab.DisplayDialog()
   local menu, d = sab.mapMenu, sab.dialog
   if not (d and menu.shown) then return end
+  sab.sliding = nil
   saveTopRows("dialog")
   Helper.clearDataForRefresh(menu, DIALOG_LAYER)
   local buttonHeight = Helper.standardButtonHeight
@@ -3616,8 +3619,8 @@ local function plotPlaced(station)
   menu.plotInitiateConstruction(station)
 end
 
--- The build menu opened on the reserved plot: its dock room first, a frame at a time, then the planned run with the
--- docks capped at the room.
+-- The build menu opened on the reserved plot: its dock room first (the map dialog's, when done), a frame at a time,
+-- then the planned run with the docks capped at the room.
 function sab.StartPending()
   local menu, p = sab.menu, sab.pendingTarget
   if not p.station then return end
@@ -3697,7 +3700,16 @@ local function hookMapMenu()
   local onUpdate = menu.onUpdate
   menu.onUpdate = function(...)
     onUpdate(...)
-    if sab.dialogDirty and menu.shown then
+    -- the dialog's dock room, on through the plot placement
+    local R, pending = sab.room, sab.pendingTarget
+    if R and R.co and menu.shown and (sab.dialog or pending and not pending.station) then
+      local ok, err = pcall(sab.RoomStep)
+      if not ok then
+        sab.Error("dock room step failed: %s", tostring(err))
+        R.co = nil
+      end
+    end
+    if sab.dialogDirty and menu.shown and not sab.sliding then
       sab.dialogDirty = nil
       local ok, err = pcall(sab.DisplayDialog)
       if not ok then sab.Error("dialog failed: %s", tostring(err)) end
@@ -3729,10 +3741,11 @@ local function hookMapMenu()
   end
   local cleanup = menu.cleanup
   menu.cleanup = function(...)
-    sab.dialog, sab.dialogDirty, sab.dialogFrame, sab.dialogTables = nil, nil, nil, nil
+    sab.dialog, sab.dialogDirty, sab.dialogFrame, sab.dialogTables, sab.sliding = nil, nil, nil, nil, nil
     if sab.formTables then sab.formTables.dialog = nil end
     sab.topRows.dialog = nil
     if sab.pendingTarget and not sab.pendingTarget.station then sab.pendingTarget = nil end
+    if not sab.pendingTarget and sab.room and not sab.room.station then sab.room = nil end
     return cleanup(...)
   end
   local onCloseElement = menu.onCloseElement

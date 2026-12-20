@@ -61,7 +61,6 @@
       <t id="168">%s de %s áreas de atracação e píers não cabem no limite de terreno de %s km</t>
       <t id="169">%s áreas de atracação e píers deixados de fora por falta de espaço</t>
       <t id="170">%s: espaço ao redor da estação para %s dos %s que o comércio precisa</t>
-      <t id="171">As quantidades são limitadas ao espaço ao redor da estação depois que o terreno é posicionado</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Arquiteto de Estações</t>

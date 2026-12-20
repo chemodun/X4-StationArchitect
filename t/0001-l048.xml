@@ -61,7 +61,6 @@
       <t id="168">%s z %s obszarów doku i mol nie mieści się w limicie działki %s km</t>
       <t id="169">Pominięto %s obszarów doku i mol z braku miejsca</t>
       <t id="170">%s: miejsce wokół stacji na %s z %s potrzebnych do handlu</t>
-      <t id="171">Liczby są ograniczone do miejsca wokół stacji po umieszczeniu działki</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architekt stacji</t>

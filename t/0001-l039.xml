@@ -61,7 +61,6 @@
       <t id="168">%s di %s aree di attracco e moli non trovano spazio entro il limite del lotto di %s km</t>
       <t id="169">%s aree di attracco e moli esclusi per mancanza di spazio</t>
       <t id="170">%s: spazio attorno alla stazione per %s dei %s richiesti dal commercio</t>
-      <t id="171">I numeri sono limitati allo spazio attorno alla stazione una volta posizionato il lotto</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architetto di stazioni</t>
