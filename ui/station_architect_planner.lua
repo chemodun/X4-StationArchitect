@@ -1046,8 +1046,9 @@ local function tradeAfter(station, plan, lack)
 end
 
 -- Piers and dock areas for the station's whole trade after the plan, less those it has; the base only while it has
--- none. One macro per kind, the station's most used first: plan.docking[kind] = { macro, have, max, count }. A count
--- the player set (target.docks[kind] = { macro, count, max }) follows a new max, its part above have scaled.
+-- none. One macro per kind, the station's most used first: plan.docking[kind] = { macro, have, max, count, asked,
+-- room }. A count the player set (target.docks[kind] = { macro, count, max }) follows a new max, its part above have
+-- scaled (asked); target.room[macro] (new docks the faces outside the block take) caps count at room, max stays the need.
 local function planDocks(plan, target, cat, lack, warn)
   local counts = plan.counts
   local flow = plan.flow.import + plan.flow.export
@@ -1091,15 +1092,18 @@ local function planDocks(plan, target, cat, lack, warn)
     if not e then return end
     local have = mine[e.macro] or 0
     local top = have + add
+    local fit = target.room and target.room[e.macro]
+    local room = fit and math.min(top, have + fit) or nil
     local count, set = top, (target.docks or {})[kind]
     if set and set.macro == e.macro then
       count = set.count
       if set.max ~= top and set.max > have then
         count = have + math.floor((count - have) * (top - have) / (set.max - have) + 0.5)
       end
-      count = math.max(have, math.min(top, count))
     end
-    plan.docking[kind] = { macro = e.macro, have = have, max = top, count = count }
+    local asked = math.max(have, math.min(top, count))
+    count = math.min(room or top, asked)
+    plan.docking[kind] = { macro = e.macro, have = have, max = top, count = count, asked = asked, room = room }
     if count > have then
       counts[e.macro] = (counts[e.macro] or 0) + count - have
       plan.adds = true

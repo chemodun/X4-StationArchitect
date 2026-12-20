@@ -90,8 +90,9 @@ local function format(fmt, ...)
 end
 
 function sab.Error(fmt, ...) UIError(format(fmt, ...)) end
-function sab.Debug(fmt, ...) if sab.debugLevel ~= "none" then UIDebug(format(fmt, ...)) end end
-function sab.Trace(fmt, ...) if sab.debugLevel == "trace" then UITrace(format(fmt, ...)) end end
+-- sab.mute: set over the panel's dock room job, which repeats a run's setup
+function sab.Debug(fmt, ...) if sab.debugLevel ~= "none" and not sab.mute then UIDebug(format(fmt, ...)) end end
+function sab.Trace(fmt, ...) if sab.debugLevel == "trace" and not sab.mute then UITrace(format(fmt, ...)) end end
 
 -- *** config ***
 
@@ -1531,12 +1532,10 @@ local function reseed(run)
   return false
 end
 
--- The connector kit for spurs, then the grid packer, or the plain packer with the first item dropped free at
--- the plot centre.
-local function finishLayout(run)
-  local menu = sab.menu
-  -- the kit's race: the most of the block's volume among habitats and production modules; docks hang outside the
-  -- block, a storage's race follows its capacity, anything else is no part of the block's bulk
+-- The connector kit: the race with the most of the block's volume among habitats and production modules, unless
+-- the run sets one; docks hang outside the block, a storage's race follows its capacity, anything else is no part
+-- of the block's bulk.
+local function pickKit(run)
   local lead, volumes = nil, {}
   for _, it in ipairs(run.items) do
     local race = (it.group == "habitation" or it.group == "production") and raceOf(it.macro)
@@ -1545,10 +1544,37 @@ local function finishLayout(run)
       if not lead or volumes[race] > volumes[lead] then lead = race end
     end
   end
-  for race, v in pairs(volumes) do sab.Trace("kit vote: %s %.2f km3", race, 8 * v / 1e9) end
+  if not run.dry then
+    for race, v in pairs(volumes) do sab.Trace("kit vote: %s %.2f km3", race, 8 * v / 1e9) end
+  end
   run.kitRace = run.moduleRace or lead
   run.kit = connectorKit(run.kitRace, nil, run.gridRoute and run.items, run.subdivide or sab.grid.subdivide)
   if not run.kit.cross then run.kit = nil end
+end
+
+-- An upgrade's grid: its lattice (the leading kit, the kits it stands on, its free connections; not on a stacked
+-- station), else a grid of its own beside it rooted on a free pier; false with neither.
+local function upgradeGrid(run)
+  if not run.kit then return false end
+  if sab.grid.Seed(run) or reseed(run) or (not run.stacked and sab.grid.Seed(run, true)) then return true end
+  return sab.DetachedRoot(run)
+end
+
+-- A new station grows from its first pier: placed first, the root cross on it.
+local function newStationRoot(run)
+  for _, it in ipairs(run.items) do
+    if IsMacroClass(it.macro, "pier") then
+      run.rootPier = it
+      return it
+    end
+  end
+end
+
+-- The connector kit for spurs, then the grid packer, or the plain packer with the first item dropped free at
+-- the plot centre.
+local function finishLayout(run)
+  local menu = sab.menu
+  pickKit(run)
   if run.kit then
     sab.Debug("connection kit: %s (%s), %d items without a grid pose", run.kit.cross.macro, run.kitRace or "no race leads", run.kit.cross.misfits)
   end
@@ -1556,13 +1582,8 @@ local function finishLayout(run)
     run.phase = "begin"
     return
   end
-  -- an upgrade grows on the crosses of its lattice, else on its free connections (not on a stacked station);
-  -- with neither, or modules left without a place there (grid pack), a grid of its own beside it
-  if not run.fromEmpty and not (run.kit and (sab.grid.Seed(run) or reseed(run) or (not run.stacked and sab.grid.Seed(run, true)))) then
-    if run.kit and sab.DetachedRoot(run) then
-      sab.grid.Start(run)
-      return
-    end
+  -- modules left without a place on an upgrade's free connections (grid pack) also take a grid of their own
+  if not run.fromEmpty and not upgradeGrid(run) then
     sab.Debug("grid: the upgrade packs without the grid")
     run.gridRoute = false
     if run.turns then innerFirst(run.items) end
@@ -1578,16 +1599,7 @@ local function finishLayout(run)
     run.phase = "begin"
     return
   end
-  -- a new station grows from its first pier: placed first, the root cross on it
-  if run.fromEmpty then
-    for _, it in ipairs(run.items) do
-      if IsMacroClass(it.macro, "pier") then
-        run.rootPier = it
-        sab.Debug("new station: rooted on its first pier %s", it.macro)
-        break
-      end
-    end
-  end
+  if run.fromEmpty and newStationRoot(run) then sab.Debug("new station: rooted on its first pier %s", run.rootPier.macro) end
   sab.grid.Start(run)
 end
 
@@ -1922,17 +1934,13 @@ end
 -- A bill whose entries carry a turn (planner.Turns) keeps its order: it is the build order.
 -- A connector in the bill sets the type the packer grows outward with instead of being an item.
 -- opts.grid: the grid layout, on a non-empty plan only when its crosses stand on a grid.
-function sab.StartBill(bill, opts)
-  local menu = sab.menu
-  if not (menu and menu.shown and menu.holomap ~= 0) then
-    sab.Error("the build menu is not open")
-    return false
-  end
+-- The bill's rows as run items, one per module; the bill's connector; its last turn.
+local function billItems(bill, quiet)
   local items, connector, turns = {}, nil, 0
   for _, b in ipairs(bill) do
     local count = tonumber(b.count) or 1
     if type(b.macro) ~= "string" or b.macro == "" then
-      sab.Debug("bill row without a macro skipped")
+      if not quiet then sab.Debug("bill row without a macro skipped") end
     elseif IsMacroClass(b.macro, "connectionmodule") then
       connector = { macro = b.macro }
     else
@@ -1944,6 +1952,29 @@ function sab.StartBill(bill, opts)
       turns = math.max(turns, b.turn or 0)
     end
   end
+  return items, connector, turns
+end
+
+-- Connection geometry: every connector (spurs), on the grid route every item's too.
+local function wantConns(items, gridRoute)
+  local function want(m)
+    if m and not sab.macroConns[m] then sab.macroConns[m] = sab.Connections(m) end
+  end
+  for _, m in ipairs(owned("moduletypes_other")) do
+    if IsMacroClass(m, "connectionmodule") then want(m) end
+  end
+  if gridRoute then
+    for _, it in ipairs(items) do want(it.macro) end
+  end
+end
+
+function sab.StartBill(bill, opts)
+  local menu = sab.menu
+  if not (menu and menu.shown and menu.holomap ~= 0) then
+    sab.Error("the build menu is not open")
+    return false
+  end
+  local items, connector, turns = billItems(bill)
   if not items[1] then
     sab.Debug("the bill has no module to place")
     return false
@@ -2010,16 +2041,7 @@ function sab.StartRun(items, connector, turns, gridRoute, opts)
   run.planCount = tonumber(C.GetNumBuildMapConstructionPlan(menu.holomap, false))
   run.fromEmpty = run.n == 0
   run.gridRoute = gridRoute
-  -- connection geometry: every connector (spurs), on the grid route every module too
-  local function want(m)
-    if m and not sab.macroConns[m] then sab.macroConns[m] = sab.Connections(m) end
-  end
-  for _, m in ipairs(owned("moduletypes_other")) do
-    if IsMacroClass(m, "connectionmodule") then want(m) end
-  end
-  if gridRoute then
-    for _, it in ipairs(items) do want(it.macro) end
-  end
+  wantConns(items, gridRoute)
   run.probed = getElapsedTime()
   finishLayout(run)
   sab.run = run
@@ -2027,6 +2049,96 @@ function sab.StartRun(items, connector, turns, gridRoute, opts)
   sab.Debug("run started: %d items, %d entries, %d connections, connector %s%s", #items, run.n, #run.conns,
     connector and connector.macro or "none", gridRoute and ", grid" or "")
   return true
+end
+
+-- *** the dock room ***
+-- Before a run, the docks the faces outside the block take: grid.Room over frames on the run's own setup, no plot
+-- change; the panel's job restarts when the plan or the editor's plan changes and pauses while a run is on; a new
+-- plot's run waits for its own (StartPending). Its fit reaches the plan as target.room (TargetSpec). sab.room =
+-- { key, station, co, result }, dropped with the build menu.
+
+-- A run's grid setup for the bill without the run: items, plan state, kit, seed or detached root, root pier; nil
+-- when the run would pack without the grid.
+local function dryRun(bill, moduleRace)
+  local editor = sab.Editor()
+  if not (editor and macroDataOk()) then return nil end
+  local items = billItems(bill, true)
+  if not items[1] then return nil end
+  local run = { items = items, moduleRace = moduleRace, gridRoute = true, dry = true }
+  readPlanState(run, editor)
+  if engineLost then return nil end
+  run.fromEmpty = run.n == 0
+  wantConns(items, true)
+  pickKit(run)
+  if not run.kit then return nil end
+  if run.fromEmpty then
+    newStationRoot(run)
+  elseif not upgradeGrid(run) then
+    return nil
+  end
+  return run
+end
+
+-- A plan's room job, every dock kind at its whole need, so the player's counts and the cap leave it as it is; a new
+-- one when the plan, race or the editor's plan changed, none without a dock. True when sab.room's result is this
+-- plan's.
+local function roomJob(station, spec, plan)
+  local counts, docks = {}, false
+  for macro, n in pairs(plan.counts or {}) do counts[macro] = n end
+  for _, d in pairs(plan.docking or {}) do
+    counts[d.macro] = d.max > d.have and d.max - d.have or nil
+    docks = docks or d.max > d.have
+  end
+  local parts = { tostring(station), tostring(spec.moduleRace) }
+  for macro, n in pairs(counts) do parts[#parts + 1] = macro .. "=" .. n end
+  table.sort(parts)
+  for _, e in ipairs(sab.ReadPlan()) do parts[#parts + 1] = e.macro end
+  local key = table.concat(parts, ";")
+  local R = sab.room
+  if R and R.key == key then return R.result ~= nil end
+  local bill = docks and sab.planner.Turns(setmetatable({ counts = counts }, { __index = plan })) or nil
+  local race = spec.moduleRace
+  -- the setup runs in the job's first frame: a slider drag replaces the job before it costs a frame
+  ---@async
+  local function job()
+    local run = dryRun(bill, race)
+    return run and sab.grid.Room(run)
+  end
+  sab.room = { key = key, station = station, co = bill and coroutine.create(job) or nil }
+  return false
+end
+
+-- The panel plan's room job; a pending new plot's own job stays.
+function sab.RoomUpdate(ctx, spec, plan)
+  local menu = sab.menu
+  if sab.run or sab.pendingTarget then return true end
+  if not (plan and menu and menu.shown and menu.holomap ~= 0) then return false end
+  return roomJob(ctx.station, spec, plan)
+end
+
+-- One frame of the room job; the panel redraws once it is done.
+function sab.RoomStep()
+  local R = sab.room
+  if not (R and R.co) then return end
+  sab.grid.budget = sab.grid.checksPerFrame
+  sab.mute = true
+  local ok, result = coroutine.resume(R.co)
+  sab.mute = nil
+  if not ok then
+    sab.Error("dock room failed: %s", tostring(result))
+    R.co = nil
+    return
+  end
+  if coroutine.status(R.co) == "dead" then
+    R.co, R.result = nil, result
+    if not result then return end
+    local cut = {}
+    for macro, n in pairs(result.want) do
+      if (result.fit[macro] or 0) < n then cut[#cut + 1] = string.format("%s %d of %d", macro, result.fit[macro] or 0, n) end
+    end
+    sab.Debug("dock room: footprint %s, %s", tostring(result.shape), #cut > 0 and table.concat(cut, ", ") or "every dock fits")
+    sab.panelDirty = true
+  end
 end
 
 -- failed: the run stopped on an error; the panel's result line says so
@@ -2581,9 +2693,11 @@ function sab.TargetSpec(ctx)
   for _, s in ipairs(t.fullCycle and t.special or {}) do
     special[#special + 1] = { macro = s.macro, count = math.max(0, s.count - sab.planner.ModuleCount(ctx.station, s.macro)) }
   end
+  local R = sab.room
   return { set = ctx.set, station = ctx.station, sunlight = ctx.sunlight, goals = goals, ships = ships, resupplies = resupplies, shipBays = shipBays, special = special,
     fullCycle = t.fullCycle, workforce = t.workforce, selfSufficient = t.fullCycle and t.workforce and t.selfSufficient,
-    race = t.race, moduleRace = t.moduleRace ~= "any" and t.moduleRace or nil, storageHours = t.storageHours or keptStorageHours(), docks = t.docks, exclude = t.exclude }
+    race = t.race, moduleRace = t.moduleRace ~= "any" and t.moduleRace or nil, storageHours = t.storageHours or keptStorageHours(), docks = t.docks, exclude = t.exclude,
+    room = R and R.result and R.station == ctx.station and R.result.fit or nil }
 end
 
 function sab.RunTarget()
@@ -2732,6 +2846,12 @@ local function formTable(frame, tabOrder, y, buttonHeight, maxHeight, reserve)
   return ftable
 end
 
+-- A held slider holds the panel's redraws (the dock room's result) until it is let go.
+local function heldSlider(cell)
+  cell.handlers.onSliderCellActivated = function() sab.sliding = true end
+  cell.handlers.onSliderCellDeactivated = function() sab.sliding = nil end
+end
+
 -- The licence due on the plot with its Buy button, as vanilla's plot panel shows it; returns the next y.
 local function feeTable(frame, tabOrder, y, buttonHeight)
   local fee = sab.PlotFee()
@@ -2818,6 +2938,7 @@ local function countSection(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, 
     row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = low, minSelect = low, max = low + sec.max,
       start = s.count, step = 1, hideMaxValue = true, readOnly = not live, mouseOverText = ReadText(PAGE, sec.release) })
         :setText(sec.text(s, e))
+    heldSlider(row[1])
     row[1].handlers.onSliderCellChanged = function(_, value) s.count = value end
     row[1].handlers.onSliderCellConfirm = function()
       if s.count <= low then
@@ -2881,6 +3002,7 @@ local function addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t
     row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = have, minSelect = have, max = have + MAX_BAYS,
       start = b.count, step = 1, hideMaxValue = true, readOnly = not idle, mouseOverText = have == 0 and ReadText(PAGE, 157) or nil })
         :setText(string.format(tostring(ReadText(PAGE, 159)), e and e.name or macro, have))
+    heldSlider(row[1])
     row[1].handlers.onSliderCellChanged = function(_, value) b.count = value end
     row[1].handlers.onSliderCellConfirm = function()
       if have == 0 and b.count == 0 then
@@ -2899,6 +3021,7 @@ local function addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t
       row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = 0, minSelect = 0, max = math.max(1, s.max),
         start = s.rate, step = 1, hideMaxValue = s.max == 0, readOnly = not idle or s.max == 0 })
           :setText(string.format(tostring(ReadText(PAGE, resupply and 162 or 158)), sizeLabel(size), string.format("%.1f", ps and ps.now or 0)))
+      heldSlider(row[1])
       row[1].handlers.onSliderCellChanged = function(_, value) s.rate, s.set = value, value ~= (s.default or s.max) end
       row[1].handlers.onSliderCellConfirm = dirty
     end
@@ -2922,7 +3045,7 @@ local function syncDocks(t, plan)
   t.docks = t.docks or {}
   for kind, d in pairs(t.docks) do
     local p = docking[kind]
-    if p and p.macro == d.macro then d.count, d.max = p.count, p.max else t.docks[kind] = nil end
+    if p and p.macro == d.macro then d.count, d.max = p.asked or p.count, p.max else t.docks[kind] = nil end
   end
   return docking
 end
@@ -2961,7 +3084,18 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
   local t = formTarget(ctx)
   local cat = sab.planner.Catalogue(ctx.set, true)
   local choices = targetChoices(cat, ctx)
-  local ok, plan = pcall(sab.planner.Plan, sab.TargetSpec(ctx))
+  local spec = sab.TargetSpec(ctx)
+  local ok, plan = pcall(sab.planner.Plan, spec)
+  if key == "panel" and type(plan) == "table" then
+    local rok, fresh = pcall(sab.RoomUpdate, ctx, spec, plan)
+    if not rok then
+      sab.Error("dock room update failed: %s", tostring(fresh))
+    elseif spec.room and not fresh then
+      -- the room was another plan's
+      spec.room = nil
+      ok, plan = pcall(sab.planner.Plan, spec)
+    end
+  end
   local docking = syncDocks(t, ok and plan or nil)
   local tops = sab.topRows[key] or {}
   local tables = {}
@@ -3008,6 +3142,7 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
       row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = low, minSelect = low, max = top,
         start = g.modules, step = 1, hideMaxValue = true, readOnly = not idle, mouseOverText = ReadText(PAGE, 144) })
           :setText(goalText(g, ok, plan, ctx, cat, race))
+      heldSlider(row[1])
       row[1].handlers.onSliderCellChanged = function(_, value) g.modules = value end
       row[1].handlers.onSliderCellConfirm = function()
         if g.modules <= low then
@@ -3055,6 +3190,7 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
   row = stable:addRow(true, {})
   row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = 1, minSelect = 1, max = MAX_STORAGE_HOURS,
     start = hours, step = 1, readOnly = not idle }):setText(ReadText(PAGE, 148))
+  heldSlider(row[1])
   ---@diagnostic disable-next-line: inject-field
   row[1].handlers.onSliderCellChanged = function(_, value) t.storageHours = value end
   -- a new target keeps when a value is kept; unchecking stops saving and leaves the kept value
@@ -3074,7 +3210,8 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
   if extraRows then extraRows(kit) end
   y = stable.properties.y + stable:getVisibleHeight() + Helper.borderSize
 
-  -- dock areas and piers from the station's own up to what the trade needs; back at the max a slider follows it again
+  -- dock areas and piers from the station's own up to what the trade needs, selectable up to the room; back at the
+  -- most selectable a slider follows it again
   if docking.area or docking.pier then
     local dtable = formTable(frame, tabOrder, y, buttonHeight)
     tabOrder = tabOrder + 1
@@ -3083,16 +3220,25 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
     for _, kind in ipairs({ "area", "pier" }) do
       local d = docking[kind]
       if d then
-        local value = d.count
+        local value, most = d.count, d.room or d.max
         row = dtable:addRow(true, {})
         row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = d.have, minSelect = d.have, max = d.max,
-          start = d.count, step = 1, hideMaxValue = d.max == 0, readOnly = not idle or d.max == d.have })
+          maxSelect = most, start = d.count, step = 1, hideMaxValue = d.max == 0, readOnly = not idle or most == d.have })
             :setText(string.format(tostring(ReadText(PAGE, 159)), cat.byMacro[d.macro].name, d.have))
+        heldSlider(row[1])
         row[1].handlers.onSliderCellChanged = function(_, v) value = v end
         row[1].handlers.onSliderCellConfirm = function()
-          t.docks[kind] = value < d.max and { macro = d.macro, count = value, max = d.max } or nil
+          t.docks[kind] = value < most and { macro = d.macro, count = value, max = d.max } or nil
           dirty()
         end
+      end
+    end
+    -- where the faces outside the block take fewer docks than the trade needs
+    for _, kind in ipairs({ "area", "pier" }) do
+      local d = docking[kind]
+      if d and d.room and d.room < d.max then
+        row = dtable:addRow(false, {})
+        row[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 170)), cat.byMacro[d.macro].name, d.room, d.max))
       end
     end
     y = dtable.properties.y + dtable:getVisibleHeight() + Helper.borderSize
@@ -3220,8 +3366,8 @@ end
 function sab.DisplayPanel()
   local menu = sab.menu
   if not (menu.shown and menu.titleData and menu.titleData.width) then return end
-  -- a build from vanilla's displayMenu covers a pending dirty flag
-  sab.panelDirty = nil
+  -- a build from vanilla's displayMenu covers a pending dirty flag; its sliders are new, none is held
+  sab.panelDirty, sab.sliding = nil, nil
   saveTopRows("panel")
   Helper.clearDataForRefresh(menu, PANEL_LAYER)
   local idle = sab.run == nil
@@ -3465,24 +3611,43 @@ local function plotPlaced(station)
   menu.plotInitiateConstruction(station)
 end
 
--- The build menu opened on the reserved plot: start the planned run.
+-- The build menu opened on the reserved plot: its dock room first, a frame at a time, then the planned run with the
+-- docks capped at the room.
 function sab.StartPending()
   local menu, p = sab.menu, sab.pendingTarget
   if not p.station then return end
-  if getElapsedTime() - p.since > 30 then
-    sab.pendingTarget = nil
-    sab.Debug("pending target dropped: the build menu did not open on station %s in time", tostring(p.station))
-    return
-  end
-  if menu.container ~= p.station then return end
-  if not sab.RouteOk() then
-    sab.pendingTarget = nil
-    sab.Error("pending target dropped: the route is unavailable on this build")
-    return
+  if p.waiting then
+    if menu.container ~= p.station then
+      sab.pendingTarget = nil
+      sab.Debug("pending target dropped: the build menu left station %s", tostring(p.station))
+      return
+    end
+    if sab.room and sab.room.co then
+      sab.RoomStep()
+      return
+    end
+  else
+    if getElapsedTime() - p.since > 30 then
+      sab.pendingTarget = nil
+      sab.Debug("pending target dropped: the build menu did not open on station %s in time", tostring(p.station))
+      return
+    end
+    if menu.container ~= p.station then return end
+    if not sab.RouteOk() then
+      sab.pendingTarget = nil
+      sab.Error("pending target dropped: the route is unavailable on this build")
+      return
+    end
+    ---@diagnostic disable-next-line: inject-field
+    p.spec.station, p.spec.set = menu.container, menu.set
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    p.waiting = true
+    if not roomJob(p.station, p.spec, sab.planner.Plan(p.spec)) and sab.room.co then return end
   end
   sab.pendingTarget = nil
+  local R = sab.room
   ---@diagnostic disable-next-line: inject-field
-  p.spec.station, p.spec.set = menu.container, menu.set
+  p.spec.room = R and R.station == p.station and R.result and R.result.fit or nil
   ---@diagnostic disable-next-line: assign-type-mismatch
   sab.expanded, sab.tab = true, p.form
   if sab.planner.Run(p.spec) then sab.panelDirty = true end
@@ -3612,8 +3777,14 @@ local function hookMenu()
         sab.Error("pending start failed: %s", tostring(err))
         sab.pendingTarget = nil
       end
+    elseif sab.room and sab.room.co and menu.shown and menu.holomap ~= 0 then
+      local ok, err = pcall(sab.RoomStep)
+      if not ok then
+        sab.Error("dock room step failed: %s", tostring(err))
+        sab.room.co = nil
+      end
     end
-    if sab.panelDirty and menu.shown then
+    if sab.panelDirty and menu.shown and not sab.sliding then
       sab.panelDirty = nil
       local ok, err = pcall(sab.DisplayPanel)
       if not ok then sab.Error("panel failed: %s", tostring(err)) end
@@ -3664,7 +3835,9 @@ local function hookMenu()
     sab.run, plot.stale = nil, nil
     if discarded then plot.shrinkGrowth("build menu closed") end
     sab.run, sab.lastRun, sab.panelDirty, sab.panelTables, sab.panelFrame = nil, nil, nil, nil, nil
-    sab.formTables, sab.topRows = nil, {}
+    sab.formTables, sab.topRows, sab.room, sab.sliding = nil, {}, nil, nil
+    -- a new plot's run waiting for its dock room goes with the menu
+    if sab.pendingTarget and sab.pendingTarget.waiting then sab.pendingTarget = nil end
     sab.expanded = false
     sab.target = defaultTarget()
     return cleanup(...)
