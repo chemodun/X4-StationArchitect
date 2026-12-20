@@ -83,7 +83,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 [*] [b]Workforce[/b]: habitats for the workforce of the planned modules. On an existing station it starts unticked while the station has no habitat.
 [*] [b]Self-sufficient workforce[/b]: with [b]Full cycle[/b] and [b]Workforce[/b], the food and medicine of that workforce too.
 [*] [b]Workforce race[/b]: the race of the habitats' workforce, and so of what it eats. The list holds the races of your habitat blueprints.
-[*] [b]Storage, hours of flow[/b]: how many hours of each ware's flow the storage holds, 1 to 24, 4 by default. Each ware gets one module of the smallest size that holds it, several only of the largest size.
+[*] [b]Storage, hours of flow[/b]: how many hours of each ware's flow the storage holds, 1 to 24, 4 by default. Each ware gets one module of the smallest size that holds it, several only of the largest size. On an existing station the storage it has to spare is filled first, and only the rest gets new modules.
 [*] [b]Keep storage hours for later stations[/b]: ticking it saves the [b]Storage, hours of flow[/b] value, and while it is ticked every change of the slider is saved too. Later plans start from the saved value with the box ticked. Unticking it stops the saving; the slider and the saved value stay as they are.
 [/list]
 [/list]3. [b]Docking[/b] has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again. On an existing station they show without a target too, sized for the station's own trade.
@@ -185,6 +185,20 @@ In the game's Extension Options, the Station Architect page has two settings:
 [/list]
 [h2][b]Changelog[/b][/h2]
 
+[h2][1.44] - 2026-12-20[/h2]
+[list]
+[*] Changed
+[list]
+[*] Fewer connection structures: a module takes a place one connection structure away first, a longer chain only where the short one would make the station taller
+[*] A new station is laid out long enough for its longest module to lie flat beside the root column
+[*] An upgrade fills the station's spare storage before it plans new storage modules
+[/list]
+[*] Fixed
+[list]
+[*] An upgrade planned storage the station already had
+[*] A ware the station needs only a trickle of got no production module at all when a far faster modded module was among the blueprints
+[/list]
+[/list]
 [h2][1.43] - 2026-12-20[/h2]
 [list]
 [*] Added
