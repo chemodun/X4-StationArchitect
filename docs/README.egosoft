@@ -143,7 +143,7 @@ Right-click empty space in a sector on the map and choose [b]Plan a station here
 
 [spoiler][img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_context_menu.png[/img][/spoiler]
 
-The dialog has the same [b]Wares[/b] and [b]Ships[/b] tabs, plus [b]Preset for all station modules[/b] (the loadout of the new modules). Its [b]Docking[/b] counts are what the trade needs: the room around the station can be checked only once the plot is placed.
+The dialog has the same [b]Wares[/b] and [b]Ships[/b] tabs, plus [b]Preset for all station modules[/b] (the loadout of the new modules). Its [b]Docking[/b] sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds.
 
 [spoiler][img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_dialog.png[/img][/spoiler]
 
@@ -151,7 +151,7 @@ OK closes the dialog and puts the game's own plot box on your cursor, as the Plo
 
 [spoiler][img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_plot_placement.png[/img][/spoiler]
 
-The build menu then opens, the room around the station is checked for the docks, and the run starts with their counts capped at it. The plot starts at 1 km and grows with the modules; [b]Confirm module changes[/b] stays your click.
+The build menu then opens and the run starts. The plot starts at 1 km and grows with the modules; [b]Confirm module changes[/b] stays your click.
 
 [size=125][u]Bill[/u][/size]
 
@@ -192,7 +192,7 @@ In the game's Extension Options, the Station Architect page has two settings:
 [*] Added
 [list]
 [*] [b]Docking[/b] sliders stop at the piers and dock areas the room around the station takes, and a line says how many fit of what the trade needs
-[*] A new station from the map checks that room before its run starts and caps its docks the same way
+[*] The map dialog for a new station checks that room too, so its [b]Docking[/b] sliders show the counts the run builds
 [/list]
 [*] Changed
 [list]
