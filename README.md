@@ -86,6 +86,8 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 
 ![Ten claytronics modules with the traffic a dock handles set 100 times lower for this picture, so the trade needs 53 piers: the room around the station takes 12, the pier slider stops there, and the line under the sliders says so](docs/images/panel_docks.png)
 
+![A real case with the normal dock traffic: three claytronics modules of the 100x Production Modules Base mod, full cycle with workforce, need 17 piers and 10 dock areas; all 10 dock areas fit, the room around the station takes 9 of the piers](docs/images/panel_docks_100x.png)
+
 ### Ships
 
 Pick a build module from your blueprints, a fabrication bay or a maintenance bay, and press **Add a module**. Every build module kind the station has or you added gets a slider of its count, starting at what the station has; an added kind released at 0 is removed.
