@@ -86,7 +86,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 [*] [b]Storage, hours of flow[/b]: how many hours of each ware's flow the storage holds, 1 to 24, 4 by default. Each ware gets one module of the smallest size that holds it, several only of the largest size. On an existing station the storage it has to spare is filled first, and only the rest gets new modules.
 [*] [b]Keep storage hours for later stations[/b]: ticking it saves the [b]Storage, hours of flow[/b] value, and while it is ticked every change of the slider is saved too. Later plans start from the saved value with the box ticked. Unticking it stops the saving; the slider and the saved value stay as they are.
 [/list]
-[/list]3. [b]Docking[/b] has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again. On an existing station they show without a target too, sized for the station's own trade. The faces around the station take only so many: once the panel has checked them (a moment after a change, a few seconds on a very large station), a slider stops at what fits, and a line under the sliders tells how many fit of what the trade needs.
+[/list]3. [b]Docking[/b] has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again. On an existing station they show without a target too, sized for the station's own trade. The faces around the station take only so many: once the panel has checked them (a moment after a change, a few seconds on a very large station), a slider stops at what fits, and a line under the sliders tells how many fit of what the trade needs. While that check runs, a bar above the buttons shows its progress and [b]Run[/b] waits for it.
 [list=1][*] Check the preview: the planned modules, each ware's net per hour now and planned, the workforce and trade line, and any warning. On an existing station a line under the planned modules names the shortfalls the plan covers: wares the station makes that run short (under [b]Full cycle[/b] also the wares it uses) and missing housing.
 [*] A production module planned for anything but a target (an intermediate ware, the habitats' food, a shortfall, a ware your ships use) has a box in the planned modules, ticked. Untick it when the station should buy that ware instead: the module is not built, its row stays with the count it would take, and the plan is made again around the bought ware, its storage and docks included. The modules that only fed it go with it. The modules of the targets themselves have no box; their sliders set them.
 [/list]
@@ -99,6 +99,8 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_docks.png[/img]
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_docks_100x.png[/img]
+
+[img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_room_check.png[/img]
 
 [size=3][u][i]Ships[/i][/u][/size]
 
@@ -143,9 +145,11 @@ Right-click empty space in a sector on the map and choose [b]Plan a station here
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_context_menu.png[/img]
 
-The dialog has the same [b]Wares[/b] and [b]Ships[/b] tabs, plus [b]Preset for all station modules[/b] (the loadout of the new modules). Its [b]Docking[/b] sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds.
+The dialog has the same [b]Wares[/b] and [b]Ships[/b] tabs, plus [b]Preset for all station modules[/b] (the loadout of the new modules). Its [b]Docking[/b] sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds; OK waits while that room is checked, with the bar above it.
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_dialog.png[/img]
+
+[img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_dialog_room_check.png[/img]
 
 OK closes the dialog and puts the game's own plot box on your cursor, as the Plots tab's [b]Create plot[/b] does: the box turns red where a plot may not go, and a left click reserves it. A right click or Escape before that click cancels the plan.
 
@@ -193,8 +197,8 @@ In the game's Extension Options, the Station Architect page has two settings:
 [list]
 [*] Added
 [list]
-[*] [b]Docking[/b] sliders stop at the piers and dock areas the room around the station takes, and a line says how many fit of what the trade needs
-[*] The map dialog for a new station checks that room too, so its [b]Docking[/b] sliders show the counts the run builds
+[*] [b]Docking[/b] sliders stop at the piers and dock areas the room around the station takes, and a line says how many fit of what the trade needs; a bar above the buttons shows that check, and [b]Run[/b] waits for it
+[*] The map dialog for a new station checks that room too, so its [b]Docking[/b] sliders show the counts the run builds, and its OK waits for the check
 [/list]
 [*] Changed
 [list]
