@@ -61,6 +61,7 @@
       <t id="168">%s des %s zones d'amarrage et jetées ne trouvent pas de place dans la limite de terrain de %s km</t>
       <t id="169">%s zones d'amarrage et jetées laissées de côté faute de place</t>
       <t id="170">%s : place autour de la station pour %s des %s requis par le commerce</t>
+      <t id="172">Vérification de la place autour de la station</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architecte de station</t>

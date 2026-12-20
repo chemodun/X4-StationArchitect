@@ -61,6 +61,7 @@
       <t id="168">%s von %s Dockbereichen und Raumpieren finden keinen Platz innerhalb der Bauplatzgrenze von %s km</t>
       <t id="169">%s Dockbereiche und Raumpiere aus Platzmangel ausgelassen</t>
       <t id="170">%s: Platz um die Station für %s der %s, die der Handel braucht</t>
+      <t id="172">Platz um die Station wird geprüft</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Stationsarchitekt</t>

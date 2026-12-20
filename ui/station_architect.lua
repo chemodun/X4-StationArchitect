@@ -2105,12 +2105,15 @@ local function roomJob(station, spec, plan, spot)
   local bill = docks and sab.planner.Turns(setmetatable({ counts = counts }, { __index = plan })) or nil
   local race = spec.moduleRace
   -- the setup runs in the job's first frame: a slider drag replaces the job before it costs a frame
+  local progress = {}
   ---@async
   local function job()
     local run = dryRun(bill, race, spot)
-    return run and sab.grid.Room(run)
+    if not run then return nil end
+    run.roomProgress = progress
+    return sab.grid.Room(run)
   end
-  sab.room = { key = key, station = station, co = bill and coroutine.create(job) or nil }
+  sab.room = { key = key, station = station, co = bill and coroutine.create(job) or nil, progress = progress }
   return false
 end
 
@@ -2122,7 +2125,13 @@ function sab.RoomUpdate(ctx, spec, plan, spot)
   return roomJob(ctx.station, spec, plan, spot)
 end
 
--- One frame of the room job; the panel and the map dialog redraw once it is done.
+-- The room job is over: the panel and the map dialog redraw, their Run and OK wait for it.
+function sab.RoomOver()
+  sab.panelDirty = true
+  if sab.dialog then sab.dialogDirty = true end
+end
+
+-- One frame of the room job.
 function sab.RoomStep()
   local R = sab.room
   if not (R and R.co) then return end
@@ -2130,22 +2139,30 @@ function sab.RoomStep()
   sab.mute = true
   local ok, result = coroutine.resume(R.co)
   sab.mute = nil
+  if ok and coroutine.status(R.co) ~= "dead" then return end
+  R.co, R.result = nil, ok and result or nil
+  sab.RoomOver()
   if not ok then
     sab.Error("dock room failed: %s", tostring(result))
-    R.co = nil
-    return
-  end
-  if coroutine.status(R.co) == "dead" then
-    R.co, R.result = nil, result
-    if not result then return end
+  elseif result then
     local cut = {}
     for macro, n in pairs(result.want) do
       if (result.fit[macro] or 0) < n then cut[#cut + 1] = string.format("%s %d of %d", macro, result.fit[macro] or 0, n) end
     end
     sab.Debug("dock room: footprint %s, %s", tostring(result.shape), #cut > 0 and table.concat(cut, ", ") or "every dock fits")
-    sab.panelDirty = true
-    if sab.dialog then sab.dialogDirty = true end
   end
+end
+
+-- The room job is still checking: the panel's Run and the dialog's OK stay inactive.
+function sab.RoomChecking()
+  return sab.room ~= nil and sab.room.co ~= nil
+end
+
+-- The room job's bar: docks tried over every footprint; the setup before the first counts as nothing.
+function sab.RoomProgress()
+  local p = sab.room and sab.room.progress
+  if not (p and p.shapes and p.docks and p.docks > 0) then return 0, 1 end
+  return (p.shape - 1) * p.docks + p.dock, p.shapes * p.docks
 end
 
 -- failed: the run stopped on an error; the panel's result line says so
@@ -2859,6 +2876,24 @@ local function heldSlider(cell)
   cell.handlers.onSliderCellDeactivated = function() sab.sliding = nil end
 end
 
+-- While the room job checks, a row over the buttons: its line and its bar; returns the next y.
+function sab.RoomBar(frame, tabOrder, y, buttonHeight)
+  if not sab.RoomChecking() then return y end
+  local rtable = frame:addTable(2, { tabOrder = tabOrder, highlightMode = "off", reserveScrollBar = false, y = y })
+  rtable:setColWidthPercent(2, 40)
+  local row = rtable:addRow(false, {})
+  row[1]:createText(ReadText(PAGE, 172), { halign = "left", minRowHeight = buttonHeight })
+  local function done() return (sab.RoomProgress()) end
+  local function total()
+    local _, n = sab.RoomProgress()
+    return n
+  end
+  row[2]:createStatusBar({ current = done, start = done, max = total, cellBGColor = Color["row_background"], valueColor = Color["slider_value"],
+    posChangeColor = Color["statusbar_diff_neg_default"], markerColor = Color["statusbar_marker_hidden"],
+    height = Helper.scaleY(Helper.standardTextHeight), y = Helper.scaleY((buttonHeight - Helper.standardTextHeight) / 2), scaling = false })
+  return rtable.properties.y + rtable:getVisibleHeight() + Helper.borderSize
+end
+
 -- The licence due on the plot with its Buy button, as vanilla's plot panel shows it; returns the next y.
 local function feeTable(frame, tabOrder, y, buttonHeight)
   local fee = sab.PlotFee()
@@ -3458,6 +3493,10 @@ function sab.DisplayPanel()
     contentY = feeTable(frame, tabOrder, contentY, buttonHeight)
     tabOrder = tabOrder + 1
   end
+  if idle and target then
+    contentY = sab.RoomBar(frame, tabOrder, contentY, buttonHeight)
+    tabOrder = tabOrder + 1
+  end
   local canOptimize = idle and sab.CanOptimizePlot()
   local btable = frame:addTable(4, { tabOrder = tabOrder, highlightMode = "off", reserveScrollBar = false, y = contentY })
   local row
@@ -3475,7 +3514,7 @@ function sab.DisplayPanel()
   if target then
     -- nothing to add: every goal is at what the station has
     local adds = plan ~= nil and plan.adds
-    local function canRun() return adds and sab.run == nil and sab.RouteOk() end
+    local function canRun() return adds and sab.run == nil and not sab.RoomChecking() and sab.RouteOk() end
     row[1]:createButton({ height = buttonHeight, active = canRun }):setText(ReadText(PAGE, 103), { halign = "center" })
     row[1].handlers.onClick = sab.RunTarget
     row[2]:createButton({ height = buttonHeight, active = function() return sab.run ~= nil end }):setText(ReadText(PAGE, 104), { halign = "center" })
@@ -3569,9 +3608,10 @@ function sab.DisplayDialog()
       kit.dropdown(kit.input(ReadText(1001, 7967)), loadouts, d.loadout, function(id) d.loadout = tonumber(id) end)
     end, "dialog", d.form)
 
-  local btable = frame:addTable(2, { tabOrder = tabOrder, highlightMode = "off", reserveScrollBar = false, y = nextY })
+  nextY = sab.RoomBar(frame, tabOrder, nextY, buttonHeight)
+  local btable = frame:addTable(2, { tabOrder = tabOrder + 1, highlightMode = "off", reserveScrollBar = false, y = nextY })
   local row = btable:addRow(true, {})
-  row[1]:createButton({ height = buttonHeight, active = plan ~= nil and plan.adds }):setText(ReadText(1001, 14), { halign = "center" })
+  row[1]:createButton({ height = buttonHeight, active = plan ~= nil and plan.adds and not sab.RoomChecking() }):setText(ReadText(1001, 14), { halign = "center" })
   row[1].handlers.onClick = sab.ConfirmDialog
   row[2]:createButton({ height = buttonHeight }):setText(ReadText(1001, 64), { halign = "center" })
   row[2].handlers.onClick = sab.CloseDialog
@@ -3707,12 +3747,17 @@ local function hookMapMenu()
       if not ok then
         sab.Error("dock room step failed: %s", tostring(err))
         R.co = nil
+        sab.RoomOver()
       end
     end
     if sab.dialogDirty and menu.shown and not sab.sliding then
       sab.dialogDirty = nil
       local ok, err = pcall(sab.DisplayDialog)
       if not ok then sab.Error("dialog failed: %s", tostring(err)) end
+    elseif sab.dialogFrame and menu.shown and sab.RoomChecking() then
+      -- the room bar's function cells
+      local ok, err = pcall(sab.dialogFrame.update, sab.dialogFrame)
+      if not ok then sab.Error("dialog update failed: %s", tostring(err)) end
     end
     -- the placement: vanilla's click reserves the plot and makes it the current one (active off, component set);
     -- active off without a plot is a right click or Escape, another mode is another tab
@@ -3800,6 +3845,7 @@ local function hookMenu()
       if not ok then
         sab.Error("dock room step failed: %s", tostring(err))
         sab.room.co = nil
+        sab.RoomOver()
       end
     end
     if sab.panelDirty and menu.shown and not sab.sliding then

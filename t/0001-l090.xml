@@ -61,6 +61,7 @@
       <t id="168">%s / %s dok alanı ve iskele %s km arazi sınırı içinde yer bulamıyor</t>
       <t id="169">%s dok alanı ve iskele yer olmadığı için dışarıda bırakıldı</t>
       <t id="170">%s: istasyon çevresinde %s adet için yer var, ticaretin ihtiyacı %s</t>
+      <t id="172">İstasyon çevresindeki yer kontrol ediliyor</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">İstasyon Mimarı</t>

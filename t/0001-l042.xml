@@ -61,6 +61,7 @@
       <t id="168">%s z %s oblastí doků a mol se nevejde do limitu parcely %s km</t>
       <t id="169">%s oblastí doků a mol vynecháno pro nedostatek místa</t>
       <t id="170">%s: místo kolem stanice pro %s z %s, které potřebuje obchod</t>
+      <t id="172">Kontrola místa kolem stanice</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architekt stanic</t>

@@ -61,6 +61,7 @@
       <t id="168">%s de %s áreas de atraque y embarcaderos no caben dentro del límite de parcela de %s km</t>
       <t id="169">%s áreas de atraque y embarcaderos omitidos por falta de espacio</t>
       <t id="170">%s: espacio alrededor de la estación para %s de los %s que necesita el comercio</t>
+      <t id="172">Comprobando el espacio alrededor de la estación</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Arquitecto de estaciones</t>

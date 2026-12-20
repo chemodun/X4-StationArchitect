@@ -61,6 +61,7 @@
       <t id="168">%s of %s docks and piers find no room within the %s km plot limit</t>
       <t id="169">%s docks and piers left out for lack of room</t>
       <t id="170">%s: room around the station for %s of the %s the trade needs</t>
+      <t id="172">Checking the room around the station</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Station Architect</t>

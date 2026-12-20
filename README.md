@@ -74,7 +74,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
    - **Workforce race**: the race of the habitats' workforce, and so of what it eats. The list holds the races of your habitat blueprints.
    - **Storage, hours of flow**: how many hours of each ware's flow the storage holds, 1 to 24, 4 by default. Each ware gets one module of the smallest size that holds it, several only of the largest size. On an existing station the storage it has to spare is filled first, and only the rest gets new modules.
    - **Keep storage hours for later stations**: ticking it saves the **Storage, hours of flow** value, and while it is ticked every change of the slider is saved too. Later plans start from the saved value with the box ticked. Unticking it stops the saving; the slider and the saved value stay as they are.
-3. **Docking** has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again. On an existing station they show without a target too, sized for the station's own trade. The faces around the station take only so many: once the panel has checked them (a moment after a change, a few seconds on a very large station), a slider stops at what fits, and a line under the sliders tells how many fit of what the trade needs.
+3. **Docking** has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again. On an existing station they show without a target too, sized for the station's own trade. The faces around the station take only so many: once the panel has checked them (a moment after a change, a few seconds on a very large station), a slider stops at what fits, and a line under the sliders tells how many fit of what the trade needs. While that check runs, a bar above the buttons shows its progress and **Run** waits for it.
 4. Check the preview: the planned modules, each ware's net per hour now and planned, the workforce and trade line, and any warning. On an existing station a line under the planned modules names the shortfalls the plan covers: wares the station makes that run short (under **Full cycle** also the wares it uses) and missing housing.
 5. A production module planned for anything but a target (an intermediate ware, the habitats' food, a shortfall, a ware your ships use) has a box in the planned modules, ticked. Untick it when the station should buy that ware instead: the module is not built, its row stays with the count it would take, and the plan is made again around the bought ware, its storage and docks included. The modules that only fed it go with it. The modules of the targets themselves have no box; their sliders set them.
 
@@ -87,6 +87,8 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 ![Ten claytronics modules with the traffic a dock handles set 100 times lower for this picture, so the trade needs 53 piers: the room around the station takes 12, the pier slider stops there, and the line under the sliders says so](docs/images/panel_docks.png)
 
 ![A real case with the normal dock traffic: three claytronics modules of the 100x Production Modules Base mod, full cycle with workforce, need 17 piers and 10 dock areas; all 10 dock areas fit, the room around the station takes 9 of the piers](docs/images/panel_docks_100x.png)
+
+![The same station while the room around it is checked: the bar above the buttons shows the check's progress, Run waits for it, and the pier slider still shows the trade's full 17](docs/images/panel_room_check.png)
 
 ### Ships
 
@@ -131,9 +133,11 @@ Right-click empty space in a sector on the map and choose **Plan a station here*
 
 ![The map's context menu on empty space](docs/images/map_context_menu.png)
 
-The dialog has the same **Wares** and **Ships** tabs, plus **Preset for all station modules** (the loadout of the new modules). Its **Docking** sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds.
+The dialog has the same **Wares** and **Ships** tabs, plus **Preset for all station modules** (the loadout of the new modules). Its **Docking** sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds; OK waits while that room is checked, with the bar above it.
 
 ![The map dialog for a new station](docs/images/map_dialog.png)
+
+![The map dialog for three claytronics modules of the 100x Production Modules Base mod while the room around the station is checked: the bar shows the check's progress and OK waits for it](docs/images/map_dialog_room_check.png)
 
 OK closes the dialog and puts the game's own plot box on your cursor, as the Plots tab's **Create plot** does: the box turns red where a plot may not go, and a left click reserves it. A right click or Escape before that click cancels the plan.
 
@@ -178,8 +182,8 @@ In the game's Extension Options, the Station Architect page has two settings:
 ### [1.44] - 2026-12-20
 
 - Added
-  - **Docking** sliders stop at the piers and dock areas the room around the station takes, and a line says how many fit of what the trade needs
-  - The map dialog for a new station checks that room too, so its **Docking** sliders show the counts the run builds
+  - **Docking** sliders stop at the piers and dock areas the room around the station takes, and a line says how many fit of what the trade needs; a bar above the buttons shows that check, and **Run** waits for it
+  - The map dialog for a new station checks that room too, so its **Docking** sliders show the counts the run builds, and its OK waits for the check
 - Changed
   - Fewer connection structures: a module takes a place one connection structure away first, a longer chain only where the short one would make the station taller
   - A new station is laid out long enough for its longest module to lie flat beside the root column

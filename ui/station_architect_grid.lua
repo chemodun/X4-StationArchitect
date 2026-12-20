@@ -2194,7 +2194,7 @@ end
 -- The bill's docks the faces outside the block take, per macro: every pier first, then every dock area, on an
 -- empty frame with the chains left out (an upper bound); a macro's first miss ends its count, a miss commits nothing.
 ---@async
-local function dockRoom(kit, base, sx, sz, tallest, seed, R, rootY, pierItem)
+local function dockRoom(kit, base, sx, sz, tallest, seed, R, rootY, pierItem, progress)
   local g = frame(kit, sx, sz, tallest, seed, R, rootY, pierItem)
   g.roomOnly = true
   -- [macro .. face]: the spot of the macro's last fit there; nothing placed here frees a spot, so earlier ones stay refused
@@ -2203,7 +2203,9 @@ local function dockRoom(kit, base, sx, sz, tallest, seed, R, rootY, pierItem)
   for _, pier in ipairs({ true, false }) do
     for _, b in ipairs(base) do
       local macro = b.dock and b.item.macro
-      if macro and IsMacroClass(macro, "pier") == pier and not missed[macro] then
+      local here = macro and IsMacroClass(macro, "pier") == pier
+      if here and progress then progress.dock = progress.dock + 1 end
+      if here and not missed[macro] then
         g.why = {}
         local best = dockPlace(g, b.item)
         if best then
@@ -2562,6 +2564,7 @@ end
 
 -- The docks the faces outside the block take on the shape that takes the most (dockRoom on each of the pack's
 -- shapes, all fitting ends the search): { fit = { [macro] = n }, want = { [macro] = n }, shape = "WxD" }.
+-- run.roomProgress, when set, follows it: { shape, shapes, dock, docks }.
 ---@async
 function grid.Room(run)
   local P = prepare(run)
@@ -2572,8 +2575,11 @@ function grid.Room(run)
       total = total + 1
     end
   end
-  for _, shape in ipairs(P.shapes) do
-    local room = dockRoom(P.kit, P.base, shape[1], shape[2], P.tallest, P.S, P.probe.R, P.rootY, run.rootPier)
+  local progress = run.roomProgress
+  if progress then progress.shapes, progress.docks = #P.shapes, total end
+  for i, shape in ipairs(P.shapes) do
+    if progress then progress.shape, progress.dock = i, 0 end
+    local room = dockRoom(P.kit, P.base, shape[1], shape[2], P.tallest, P.S, P.probe.R, P.rootY, run.rootPier, progress)
     local n = 0
     for _, c in pairs(room.fit) do n = n + c end
     if not best or n > best.n then best = { n = n, fit = room.fit, shape = shape[1] .. "x" .. shape[2] } end
