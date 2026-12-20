@@ -96,6 +96,8 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_existing.png[/img]
 
+[img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_docks.png[/img]
+
 [h2]Ships[/h2]
 
 Pick a build module from your blueprints, a fabrication bay or a maintenance bay, and press [b]Add a module[/b]. Every build module kind the station has or you added gets a slider of its count, starting at what the station has; an added kind released at 0 is removed.
