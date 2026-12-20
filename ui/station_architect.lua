@@ -2927,21 +2927,25 @@ local function syncDocks(t, plan)
   return docking
 end
 
--- One debug line per changed panel plan: its size, the station's shortfalls behind it and the research use.
+-- One debug line per changed panel plan: its size, the station's shortfalls behind it, the research use and the
+-- storage the station's spare capacity takes.
 function sab.LogPanelPlan(ctx, plan)
   if sab.debugLevel == "none" then return end
-  local lacks, short, research, modules = plan.lacks or {}, {}, {}, 0
+  local lacks, short, research, credit, modules = plan.lacks or {}, {}, {}, {}, 0
   for w, n in pairs(lacks.wares or {}) do
     local c = sab.planner.Current(ctx.station, w)
     short[#short + 1] = string.format("%s %d (makes %d, uses %d)", w, n, c.production, c.consumption)
   end
   for w, n in pairs(ctx.station and sab.planner.ResearchUse(ctx.station) or {}) do research[#research + 1] = string.format("%s %d", w, n) end
+  for transport, m3 in pairs(plan.storageCredit or {}) do credit[#credit + 1] = string.format("%s %d of %d", transport, m3, plan.storage[transport]) end
   table.sort(short)
   table.sort(research)
+  table.sort(credit)
   for _, n in pairs(plan.counts or {}) do modules = modules + n end
-  local line = string.format("panel plan for %s: %d modules to add, workforce short %d; shortfalls /h: %s; research use /h (%s): %s",
+  local line = string.format("panel plan for %s: %d modules to add, workforce short %d; shortfalls /h: %s; research use /h (%s): %s; storage m3 held by spare capacity: %s",
     tostring(ctx.station), modules, lacks.workforce or 0, #short > 0 and table.concat(short, ", ") or "none",
-    sab.countResearch and "counted" or "left out", #research > 0 and table.concat(research, ", ") or "none")
+    sab.countResearch and "counted" or "left out", #research > 0 and table.concat(research, ", ") or "none",
+    #credit > 0 and table.concat(credit, ", ") or "none")
   if line == sab.lastPlanLine then return end
   sab.lastPlanLine = line
   sab.Debug("%s", line)

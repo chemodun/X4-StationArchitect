@@ -101,6 +101,8 @@ local LIBS = {
 local GROUPS = { "build", "production", "processing", "habitation", "storage", "dock", "pier" }
 
 local function ceil(x) return math.ceil(x - 1e-6) end
+-- whole modules for a demand: any real demand takes one, however far under a module's rate
+local function modulesFor(demand, rate) return demand > 1e-6 and math.max(1, ceil(demand / rate)) or 0 end
 
 -- pier docks and dock areas for a trade flow, at least the plan's base
 local function dockNeed(plan, flow)
@@ -356,7 +358,7 @@ local function producerFor(cat, ware, race, byHand, demand, rate)
     for _, c in ipairs(all) do
       local r = rate(c.p)
       if c.s == bestScore and r > 0 then
-        c.n = ceil(demand / r)
+        c.n = modulesFor(demand, r)
         c.surplus = c.n * r - demand
         c.within = c.n * r <= planner.idleFactor * demand
         if not pick or fitsBetter(c, pick) then pick = c end
@@ -739,7 +741,8 @@ local function stationDocks(station)
 end
 
 -- a station module's catalogue group and library by its class
-local CLASS_GROUPS = { { "production", "production" }, { "processingmodule", "processing" }, { "habitation", "habitation" }, { "buildmodule", "build" } }
+local CLASS_GROUPS = { { "production", "production" }, { "processingmodule", "processing" }, { "habitation", "habitation" }, { "buildmodule", "build" },
+  { "storage", "storage" } }
 -- macro -> entry of a module whose blueprint is not owned, false for other classes
 local foreign = {}
 
@@ -939,6 +942,54 @@ local function stationLacks(target)
   if target.workforce and p.need > p.capacity then lack.workforce, lack.any = p.need - p.capacity, true end
   if target.workforce and p.capacity > p.need then lack.spare = p.capacity - p.need end
   return lack
+end
+
+-- The station's storage beyond what its own flows fill in `hours`, planned modules included: m3 per cargo type,
+-- and one pool { tags, m3 } per kind of storage that holds several types, after the types it serves took their
+-- shortfall from it. A type short of storage has no spare.
+local function storageSpare(station, set, hours)
+  local cat = planner.Catalogue(set or "")
+  local p = stationProfile(station, set)
+  local spare, pools, byTags, wares = {}, {}, {}, {}
+  for _, list in ipairs({ p.makes, p.uses, p.habWares }) do
+    for w in pairs(list) do wares[w] = true end
+  end
+  for w in pairs(wares) do
+    local ware = planner.Ware(w)
+    if not ware.processed and ware.transport then
+      local now = planner.Current(station, w)
+      spare[ware.transport] = (spare[ware.transport] or 0) - hours * math.max(now.production, now.consumption) * ware.volume
+    end
+  end
+  for _, macro in ipairs(stationMacros(station)) do
+    local e = moduleEntry(cat, macro)
+    if e and e.group == "storage" then
+      local tags = {}
+      for tag, on in pairs(e.tags) do
+        if on then tags[#tags + 1] = tag end
+      end
+      table.sort(tags)
+      if #tags == 1 then
+        spare[tags[1]] = (spare[tags[1]] or 0) + e.capacity
+      elseif #tags > 1 then
+        local id = table.concat(tags, " ")
+        if not byTags[id] then
+          byTags[id] = { id = id, list = tags, tags = e.tags, m3 = 0 }
+          pools[#pools + 1] = byTags[id]
+        end
+        byTags[id].m3 = byTags[id].m3 + e.capacity
+      end
+    end
+  end
+  table.sort(pools, function(a, b) return a.id < b.id end)
+  for _, pool in ipairs(pools) do
+    for _, tag in ipairs(pool.list) do
+      local take = math.min(pool.m3, math.max(0, -(spare[tag] or 0)))
+      spare[tag], pool.m3 = (spare[tag] or 0) + take, pool.m3 - take
+    end
+  end
+  for tag, m3 in pairs(spare) do spare[tag] = math.max(0, m3) end
+  return spare, pools
 end
 
 -- Per ware the station's modules make, their inputs per unit of it at the station's workforce and sunlight.
@@ -1417,9 +1468,9 @@ function planner.Plan(target)
         if r <= 0 then
           -- covered by the station's surplus
         elseif rate > 0 and not base[w] and exclude[e.macro] then
-          leftOut[e.macro] = (leftOut[e.macro] or 0) + ceil(r / rate)
+          leftOut[e.macro] = (leftOut[e.macro] or 0) + modulesFor(r, rate)
         elseif rate > 0 then
-          nextCounts[e.macro] = (nextCounts[e.macro] or 0) + ceil(r / rate)
+          nextCounts[e.macro] = (nextCounts[e.macro] or 0) + modulesFor(r, rate)
           nextShares[e.macro] = (nextShares[e.macro] or 0) + r / rate
           -- a goal's surplus is sold: its producers run whole
           if base[w] then whole[e.macro] = true end
@@ -1493,9 +1544,28 @@ function planner.Plan(target)
     end
   end
   plan.storage = m3
-  for transport, volume in pairs(m3) do
-    local cands = candidates(cat.storage, moduleRace, function(e) return e.tags[transport] end)
-    if #cands > 0 then storageUnits(cands, volume, counts) else warn("no owned %s storage", tostring(transport)) end
+  -- the station's spare storage holds the new flows first (plan.storageCredit, m3 per cargo type)
+  local hours = target.storageHours or planner.storageHours
+  local spare, pools = {}, {}
+  if not plan.newStation then spare, pools = storageSpare(target.station, set, hours) end
+  local transports = {}
+  for transport in pairs(m3) do transports[#transports + 1] = transport end
+  table.sort(transports)
+  plan.storageCredit = {}
+  for _, transport in ipairs(transports) do
+    local volume = m3[transport] or 0
+    local credit = math.min(volume, spare[transport] or 0)
+    for _, pool in ipairs(pools) do
+      if pool.tags[transport] then
+        local take = math.min(pool.m3, volume - credit)
+        credit, pool.m3 = credit + take, pool.m3 - take
+      end
+    end
+    if credit > 0 then plan.storageCredit[transport] = credit end
+    if volume - credit > 1e-6 then
+      local cands = candidates(cat.storage, moduleRace, function(e) return e.tags[transport] end)
+      if #cands > 0 then storageUnits(cands, volume - credit, counts) else warn("no owned %s storage", tostring(transport)) end
+    end
   end
   planDocks(plan, target, cat, lack, warn)
   return plan
@@ -1851,6 +1921,7 @@ function planner.Turns(plan)
   local flow = plan.flow.import + plan.flow.export
   local turns, cum = {}, {}
   local placedHabitat, placedDocks, placedAreas, placedStorage = 0, 0, 0, {}
+  for transport, m3 in pairs(plan.storageCredit or {}) do placedStorage[transport] = m3 end
   -- storage due per transport type, the living part's apart
   local due, dueLiving, counted = {}, {}, {}
   local function addDue(w, isLiving)

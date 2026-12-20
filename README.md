@@ -72,7 +72,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
    - **Workforce**: habitats for the workforce of the planned modules. On an existing station it starts unticked while the station has no habitat.
    - **Self-sufficient workforce**: with **Full cycle** and **Workforce**, the food and medicine of that workforce too.
    - **Workforce race**: the race of the habitats' workforce, and so of what it eats. The list holds the races of your habitat blueprints.
-   - **Storage, hours of flow**: how many hours of each ware's flow the storage holds, 1 to 24, 4 by default. Each ware gets one module of the smallest size that holds it, several only of the largest size.
+   - **Storage, hours of flow**: how many hours of each ware's flow the storage holds, 1 to 24, 4 by default. Each ware gets one module of the smallest size that holds it, several only of the largest size. On an existing station the storage it has to spare is filled first, and only the rest gets new modules.
    - **Keep storage hours for later stations**: ticking it saves the **Storage, hours of flow** value, and while it is ticked every change of the slider is saved too. Later plans start from the saved value with the box ticked. Unticking it stops the saving; the slider and the saved value stay as they are.
 3. **Docking** has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again. On an existing station they show without a target too, sized for the station's own trade.
 4. Check the preview: the planned modules, each ware's net per hour now and planned, the workforce and trade line, and any warning. On an existing station a line under the planned modules names the shortfalls the plan covers: wares the station makes that run short (under **Full cycle** also the wares it uses) and missing housing.
@@ -170,6 +170,16 @@ In the game's Extension Options, the Station Architect page has two settings:
 - [SirNukes](https://next.nexusmods.com/profile/sirnukes?gameId=2659) for the Mod Support APIs that power the UI hooks.
 
 ## Changelog
+
+### [1.44] - 2026-12-20
+
+- Changed
+  - Fewer connection structures: a module takes a place one connection structure away first, a longer chain only where the short one would make the station taller
+  - A new station is laid out long enough for its longest module to lie flat beside the root column
+  - An upgrade fills the station's spare storage before it plans new storage modules
+- Fixed
+  - An upgrade planned storage the station already had
+  - A ware the station needs only a trickle of got no production module at all when a far faster modded module was among the blueprints
 
 ### [1.43] - 2026-12-20
 
