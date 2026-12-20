@@ -27,10 +27,12 @@ grid.budget = CHECKS_PER_FRAME
 -- new crosses a module may need to reach the tree
 local MAX_PATH = 4
 -- a place within the block's height is looked for at one new cross first, then two, up to MAX_PATH: a longer path
--- only where the short one would raise the block. A shape packed so that leaves an item out, takes more
--- connectors than it has items or ends over a floor above the estimated height is packed the plain way too, the
--- better one kept (eval switch: false = plain only)
+-- only where the short one would raise the block. When the best short layout leaves an item out, takes more connectors
+-- than it has items or ends over a floor above the estimated height, its shape is packed plain too, the better one
+-- kept (eval switch: false = plain only)
 grid.shortPaths = true
+-- a short pack whose top passes the estimated height by more floors than this stops, and the later shapes pack plain only
+grid.shortRise = 3
 -- a new station on a root pier gets a footprint whose long side lays its longest module flat beside the root
 -- column, while that side stays within this share of the plot limit (eval switch: nil turns it off)
 grid.flatShare = 0.5
@@ -2111,7 +2113,7 @@ end
 -- One layout of every module at the current weights; seed: the plan's entries (grid.Seed); R: occupancy cells
 -- per cross cell; rootY: the root cross's floor, above the deepest hanging pose; short: short paths first.
 ---@async
-local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pierItem, short)
+local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pierItem, short, cap)
   local g = { short = short, u = kit.cell, a = kit.arms, R = R, sx = sx, sz = sz, fx = R * sx, fz = R * sz, tallest = tallest, rootY = rootY or 0, pierItem = pierItem, occ = {}, focc = {}, dirty = {},
     crosses = {}, modules = {}, touched = {}, lean = {}, portAt = {}, top = 0, floor = 0, floorOf = {}, free = 0, work = 0, workBy = {}, workTotal = {}, whyTotal = {}, dead = {}, deadPose = {}, deadHits = 0, climbs = 0, frames = 0, newCrosses = 0, maxPath = MAX_PATH, shortHits = 0, banned = 0, failed = {}, dockLost = {}, commits = 0, laneRefused = 0,
     started = getElapsedTime() }
@@ -2188,6 +2190,13 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
       end
       if open then break end
       g.floor = g.floor + 1
+    end
+    -- a short pack this far over the estimate loses to the plain one: stop it here
+    if cap and g.top > cap then
+      g.over = true
+      sab.Debug("grid: footprint %d x %d, short paths: top %d passes the cap %d at item %d of %d, %d frames, %.1f s",
+        g.sx, g.sz, g.top, cap, i, #base, g.frames, getElapsedTime() - g.started)
+      return g
     end
   end
   local crosses = 0
@@ -2421,30 +2430,52 @@ local function pack(run)
   local frames, packs, slot, wCost = 0, 0, 0, W_COST
   local centre = C.GetBuildPlotCenterOffset(sab.menu.container)
   run.packProgress = { pack = 0, packs = #shapes * #costs, module = 0, modules = #base }
+  ---@async
+  local function packOne(sx, sz, short)
+    -- the module count restarts with the pack: its setup runs frames before the first module
+    run.packProgress.module = 0
+    local g = layout(kit, base, sx, sz, tallest, run.packProgress, S, probe.R, grid.sandwich and math.ceil(below / probe.R) or 0, run.rootPier, short,
+      short and height + grid.shortRise or nil)
+    frames, packs = frames + g.frames, packs + 1
+    if g.over then return g end
+    -- a seeded grid keeps the lattice's origin
+    if not S then
+      local H = g.top + 1
+      g.origin = { centre.x - (g.sx - 1) * g.u[1] / 2, centre.y - (H - 1) * g.u[2] / 2, centre.z - (g.sz - 1) * g.u[3] / 2 }
+    end
+    if not cands[1] or #g.failed < #cands[1].failed then
+      cands = { g }
+    elseif #g.failed == #cands[1].failed then
+      cands[#cands + 1] = g
+    end
+    return g
+  end
+  local function best()
+    local g = cands[1]
+    for _, c in ipairs(cands) do
+      if better(c, g) then g = c end
+    end
+    return g
+  end
+  -- the estimate is the same for every shape: once a short pack rises over the cap, the rest pack plain only
+  local shortPaths = grid.shortPaths
   for _, shape in ipairs(shapes) do
     for _, cost in ipairs(costs) do
       W_COST = cost
       slot = slot + 1
-      for _, short in ipairs(grid.shortPaths and { true, false } or { false }) do
-        -- the module count restarts with the pack: its setup runs frames before the first module
-        run.packProgress.pack, run.packProgress.module = slot, 0
-        local g = layout(kit, base, shape[1], shape[2], tallest, run.packProgress, S, probe.R, grid.sandwich and math.ceil(below / probe.R) or 0, run.rootPier, short)
-        frames, packs = frames + g.frames, packs + 1
-        -- a seeded grid keeps the lattice's origin
-        if not S then
-          local H = g.top + 1
-          g.origin = { centre.x - (g.sx - 1) * g.u[1] / 2, centre.y - (H - 1) * g.u[2] / 2, centre.z - (g.sz - 1) * g.u[3] / 2 }
-        end
-        if not cands[1] or #g.failed < #cands[1].failed then
-          cands = { g }
-        elseif #g.failed == #cands[1].failed then
-          cands[#cands + 1] = g
-        end
-        if #g.failed == 0 and g.connectors <= #base and g.top <= height + 1 then break end
-      end
+      run.packProgress.pack = slot
+      if shortPaths and packOne(shape[1], shape[2], true).over then shortPaths = false end
+      if not shortPaths then packOne(shape[1], shape[2], false) end
     end
     -- a shape with nothing failed ends the search: the later shapes save connectors at best, at a full pack each
     if #cands[1].failed == 0 then break end
+  end
+  -- the best short layout leaves an item out, takes more connectors than items or rises a floor over the estimate:
+  -- its shape plain too
+  local b = best()
+  if b.short and (#b.failed > 0 or b.connectors > #base or b.top > height + 1) then
+    W_COST = b.cost
+    packOne(b.sx, b.sz, false)
   end
   W_COST = wCost
   if S and S.loose and #cands[1].failed > 0 then
@@ -2454,10 +2485,7 @@ local function pack(run)
     run.seed = S
   end
   ---@type table
-  local g = cands[1]
-  for _, c in ipairs(cands) do
-    if better(c, g) then g = c end
-  end
+  local g = best()
   ---@type table
   local D = dockState(g, run.kit)
   grid.lastDocks = D
