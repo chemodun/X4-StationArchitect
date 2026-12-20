@@ -3233,13 +3233,18 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
         end
       end
     end
-    -- where the faces outside the block take fewer docks than the trade needs
+    -- where the faces outside the block take fewer docks than the trade needs; a new plot's room is known only
+    -- once the plot is placed
     for _, kind in ipairs({ "area", "pier" }) do
       local d = docking[kind]
       if d and d.room and d.room < d.max then
         row = dtable:addRow(false, {})
-        row[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 170)), cat.byMacro[d.macro].name, d.room, d.max))
+        row[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 170)), cat.byMacro[d.macro].name, d.room, d.max), { wordwrap = true })
       end
+    end
+    if key == "dialog" then
+      row = dtable:addRow(false, {})
+      row[1]:setColSpan(4):createText(ReadText(PAGE, 171), { wordwrap = true })
     end
     y = dtable.properties.y + dtable:getVisibleHeight() + Helper.borderSize
   end
