@@ -2095,7 +2095,11 @@ local function roomJob(station, spec, plan, spot)
   local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace) }
   for macro, n in pairs(counts) do parts[#parts + 1] = macro .. "=" .. n end
   table.sort(parts)
-  for _, e in ipairs(entries) do parts[#parts + 1] = e.macro end
+  -- a moved or turned module changes the faces
+  for _, e in ipairs(entries) do
+    local o = e.offset
+    parts[#parts + 1] = string.format("%s@%.0f,%.0f,%.0f,%.2f,%.2f,%.2f", e.macro, o.x, o.y, o.z, o.yaw, o.pitch, o.roll)
+  end
   local key = table.concat(parts, ";")
   local R = sab.room
   if R and R.key == key then
@@ -2125,9 +2129,10 @@ function sab.RoomUpdate(ctx, spec, plan, spot)
   return roomJob(ctx.station, spec, plan, spot)
 end
 
--- The room job is over: the panel and the map dialog redraw, their Run and OK wait for it.
+-- The room job is over: the panel's target tabs and the map dialog redraw, their Run and OK wait for it; the bill
+-- tab shows none of it and keeps an open dropdown.
 function sab.RoomOver()
-  sab.panelDirty = true
+  if sab.tab ~= "bill" then sab.panelDirty = true end
   if sab.dialog then sab.dialogDirty = true end
 end
 
@@ -2135,7 +2140,7 @@ end
 function sab.RoomStep()
   local R = sab.room
   if not (R and R.co) then return end
-  sab.grid.budget = sab.grid.checksPerFrame
+  sab.grid.budget = math.min(sab.grid.checksPerFrame, sab.grid.roomChecks)
   sab.mute = true
   local ok, result = coroutine.resume(R.co)
   sab.mute = nil
@@ -3569,7 +3574,8 @@ function sab.OpenPlotDialog()
 end
 
 function sab.CloseDialog()
-  sab.dialog, sab.dialogFrame = nil, nil
+  -- a slider held as the frame goes is never released
+  sab.dialog, sab.dialogFrame, sab.sliding = nil, nil, nil
   Helper.clearFrame(sab.mapMenu, DIALOG_LAYER)
 end
 

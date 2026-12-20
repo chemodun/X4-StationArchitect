@@ -20,6 +20,8 @@ local ROLLS = { 0, math.pi / 2, math.pi, 3 * math.pi / 2 }
 -- set from outside above MAX_CHECKS is kept as it is
 local CHECKS_PER_FRAME, MIN_CHECKS, MAX_CHECKS, TARGET_DT = 12000, 500, 200000, 0.15
 grid.checksPerFrame = CHECKS_PER_FRAME
+-- the room check's most per frame: it runs while the panel is worked, a pack's tuned budget would stall it
+grid.roomChecks = CHECKS_PER_FRAME
 -- every PROBE_EVERY-th frame runs MIN_CHECKS only: SLOW_PROBES probe frames in a row over BACKGROUND_DT long are the
 -- game in the background (a frame costs its floor whatever the Lua does), where the other frames run BOOST_CHECKS
 local BACKGROUND_DT, BOOST_CHECKS, PROBE_EVERY, SLOW_PROBES = 0.125, 100000, 8, 3
@@ -1587,6 +1589,7 @@ local function dockPlace(g, it)
 end
 
 -- The chosen place joins the tree: new crosses from the tree outward, the dock on the last one.
+---@async
 local function dockCommit(g, rec, best)
   local D, it = g.dock, rec.item
   if best.stack then
@@ -1624,6 +1627,11 @@ local function dockCommit(g, rec, best)
     column[nkey(n)] = Y
     D.newCrosses = D.newCrosses + 1
   end
+  -- the column's cells are the block's: the next module's box test reads the sums
+  if e and e.column and #e.column > 0 then
+    g.commits = g.commits + 1
+    rebuildSums(g)
+  end
   if best.path then
     for i = #best.path, 1, -1 do
       local n = best.path[i]
@@ -1658,6 +1666,8 @@ local function dockCommit(g, rec, best)
     local b = best.body
     D.w = (b.max[1] - b.min[1] <= b.max[3] - b.min[3]) and 1 or 3
     D.bound = union(D.F, b)
+    -- the spot order under the block and every face's bound change: earlier spots are no longer refused
+    if D.resume then D.resume = {} end
   end
   -- only a pier under the root anchors the station; one that docked elsewhere is emitted from its own spot
   if g.pierItem == it and best.underRoot then g.rootPier = { item = it, pose = best.pose, body = best.body } end
@@ -2191,8 +2201,9 @@ local function frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
   return g
 end
 
--- The bill's docks the faces outside the block take, per macro: every pier first, then every dock area, on an
--- empty frame with the chains left out (an upper bound); a macro's first miss ends its count, a miss commits nothing.
+-- The bill's docks the faces outside the block take, per macro: the root pier, the build modules, every other pier,
+-- then every dock area, on an empty frame with the chains left out (an upper bound); a macro's first miss ends its
+-- count, a miss commits nothing.
 ---@async
 local function dockRoom(kit, base, sx, sz, tallest, seed, R, rootY, pierItem, progress)
   local g = frame(kit, sx, sz, tallest, seed, R, rootY, pierItem)
@@ -2200,10 +2211,13 @@ local function dockRoom(kit, base, sx, sz, tallest, seed, R, rootY, pierItem, pr
   -- [macro .. face]: the spot of the macro's last fit there; nothing placed here frees a spot, so earlier ones stay refused
   g.dock.resume = {}
   local fit, missed, hints = {}, {}, {}
-  for _, pier in ipairs({ true, false }) do
+  local function passOf(it)
+    return it == pierItem and 1 or IsMacroClass(it.macro, "buildmodule") and 2 or IsMacroClass(it.macro, "pier") and 3 or 4
+  end
+  for pass = 1, 4 do
     for _, b in ipairs(base) do
       local macro = b.dock and b.item.macro
-      local here = macro and IsMacroClass(macro, "pier") == pier
+      local here = macro and passOf(b.item) == pass
       if here and progress then progress.dock = progress.dock + 1 end
       if here and not missed[macro] then
         g.why = {}
@@ -2223,7 +2237,7 @@ end
 
 -- One layout of every module at the current weights; seed: the plan's entries (grid.Seed); R: occupancy cells
 -- per cross cell; rootY: the root cross's floor, above the deepest hanging pose; short: short paths first; room:
--- dockRoom's counts, the bill's docks past them left out at once.
+-- dockRoom's counts, the bill's piers and dock areas past them left out at once (a build module is always tried).
 ---@async
 local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pierItem, short, cap, room)
   local g = frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
@@ -2233,7 +2247,7 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
     g.dock.poses, g.frames, g.hints = room.poses, room.frames, room.hints
     local kept, over = {}, {}
     for _, b in ipairs(base) do
-      local macro = b.dock and b.item.macro
+      local macro = b.dock and not IsMacroClass(b.item.macro, "buildmodule") and b.item.macro
       if macro then
         kept[macro] = (kept[macro] or 0) + 1
         if kept[macro] > (room.fit[macro] or 0) then
