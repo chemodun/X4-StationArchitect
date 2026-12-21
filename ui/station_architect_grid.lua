@@ -96,7 +96,8 @@ end
 -- cells R*n .. R*n+R-1), the cross cells they lie in, and its other connections that end on a cross position of
 -- the grid (a port carries a cross or a module there). wraps: a body may enter the cross's own cells up to its far
 -- arm's tip (wrap), those cells stay the cross's. first: stop at the first pose.
-local function poses(g, macro, dedupe, wraps, first)
+-- boxOnly: no cells, cross cells or ports (the dock stage tests boxes); charge(n): the work of a pose built
+local function buildPoses(g, macro, dedupe, wraps, first, boxOnly, charge)
   local geo, list, seen = sab.geo, {}, {}
   local conns, size = sab.macroConns[macro], sab.sizes[macro]
   if not (conns and size) then return list end
@@ -125,33 +126,35 @@ local function poses(g, macro, dedupe, wraps, first)
         local ax = axisOf(di)
         local wrap = enters and wraps and (d[ax] > 0 and box.min[ax] or -box.max[ax]) >= 1 - a[ax]
         if not enters or wrap then
-          local cells, ccells = {}, {}
-          for x = lo[1], hi[1] do
-            for y = lo[2], hi[2] do
-              for z = lo[3], hi[3] do
-                if not (wrap and x >= 0 and x < R and y >= 0 and y < R and z >= 0 and z < R) then cells[#cells + 1] = { x, y, z } end
+          local cells, ccells, ports = {}, {}, {}
+          if not boxOnly then
+            for x = lo[1], hi[1] do
+              for y = lo[2], hi[2] do
+                for z = lo[3], hi[3] do
+                  if not (wrap and x >= 0 and x < R and y >= 0 and y < R and z >= 0 and z < R) then cells[#cells + 1] = { x, y, z } end
+                end
+              end
+            end
+            for x = clo[1], chi[1] do
+              for y = clo[2], chi[2] do
+                for z = clo[3], chi[3] do ccells[#ccells + 1] = { x, y, z } end
+              end
+            end
+            for _, c2 in ipairs(conns) do
+              if c2.name ~= c.name then
+                local q, dq = geo.rotate(c2.pos, pose.rows), geo.unit(geo.rotate(c2.dir, pose.rows))
+                local pdi = dirIndex(dq)
+                local n, aligned = {}, pdi ~= nil
+                for i = 1, 3 do
+                  local w = p[i] + q[i] + a[i] * dq[i]
+                  n[i] = math.floor(w / u[i] + 0.5)
+                  if math.abs(w - n[i] * u[i]) > 1 then aligned = false end
+                end
+                if aligned then ports[#ports + 1] = { name = c2.name, node = n, di = pdi } end
               end
             end
           end
-          for x = clo[1], chi[1] do
-            for y = clo[2], chi[2] do
-              for z = clo[3], chi[3] do ccells[#ccells + 1] = { x, y, z } end
-            end
-          end
-          local ports = {}
-          for _, c2 in ipairs(conns) do
-            if c2.name ~= c.name then
-              local q, dq = geo.rotate(c2.pos, pose.rows), geo.unit(geo.rotate(c2.dir, pose.rows))
-              local pdi = dirIndex(dq)
-              local n, aligned = {}, pdi ~= nil
-              for i = 1, 3 do
-                local w = p[i] + q[i] + a[i] * dq[i]
-                n[i] = math.floor(w / u[i] + 0.5)
-                if math.abs(w - n[i] * u[i]) > 1 then aligned = false end
-              end
-              if aligned then ports[#ports + 1] = { name = c2.name, node = n, di = pdi } end
-            end
-          end
+          if charge then charge(5 + math.floor((#cells + #ccells) * 5 / 4)) end
           local sx, sy, sz = hi[1] - lo[1] + 1, hi[2] - lo[2] + 1, hi[3] - lo[3] + 1
           -- dedupe: a roll or mirrored connection of a symmetric module repeats a pose, evaluate sees the same cells,
           -- box and ports (the dock stage keeps them, its zones turn with the rows)
@@ -285,6 +288,25 @@ local function phase(name)
   sab.Trace("grid: phase idle in frame %d", grid.stepN or 0)
   yield()
   sab.Trace("grid: phase %s in frame %d", name, grid.stepN or 0)
+end
+
+-- A macro's pose lists on the current lattice, kept for the session (game data only). A g with a budget charges
+-- the build to it.
+local poseCache = { lattice = nil, lists = {} }
+---@async
+local function poses(g, macro, dedupe, wraps, boxOnly)
+  local u, a = g.u, g.a
+  local lattice = string.format("%.3f %.3f %.3f %.3f %.3f %.3f %d", u[1], u[2], u[3], a[1], a[2], a[3], g.R or 1)
+  if poseCache.lattice ~= lattice then poseCache.lattice, poseCache.lists = lattice, {} end
+  local k = macro .. (dedupe and "|d" or "|") .. (wraps and "w" or "") .. (boxOnly and "b" or "")
+  local list = poseCache.lists[k]
+  if not list then
+    ---@async
+    local function charge(n) work(g, n, "poses") end
+    list = buildPoses(g, macro, dedupe, wraps, nil, boxOnly, g.work and charge)
+    if sab.macroConns[macro] and sab.sizes[macro] then poseCache.lists[k] = list end
+  end
+  return list
 end
 
 -- The bill position a parent stands at: a module's, or that of what a cross chain hangs on; emit places a
@@ -1481,6 +1503,7 @@ local function stackOn(g, it)
       for _, sp in ipairs(snaps) do
         if not R.used[sp.out.name] then
           for _, roll in ipairs(ROLLS) do
+            work(g, 4, "stackOn")
             local q = sab.PoseForPair({ x = at[1], y = at[2], z = at[3], rows = P.rows }, sp.out, sp.back, roll)
             if rowsAlike(q.rows, P.rows) then
               local o = { q.pos.x - at[1], q.pos.y - at[2], q.pos.z - at[3] }
@@ -1507,7 +1530,7 @@ local function dockPlace(g, it)
   local macro = it.macro
   local list = D.poses[macro]
   if not list then
-    list = poses(g, macro)
+    list = poses(g, macro, nil, nil, true)
     D.poses[macro] = list
   end
   local E = g.roomOnly and NONE or entries(g, it.seq or math.huge)
@@ -1545,6 +1568,7 @@ local function dockPlace(g, it)
       for s = resume and resume[rk] or 1, #at do
         local n = at[s]
         if not (D.reserved and fi == 4 and n[1] == D.c[1] and n[3] == D.c[3]) then
+          work(g, 5 * #ranked, "dockSpot")
           for _, r in ipairs(ranked) do
             local k = depthOf(g, fi, n, r.pose)
             if k < DOCK_REACH then
@@ -2494,7 +2518,7 @@ function grid.Misfits(cross, items, R)
     local m = it.macro
     if not it.isConnector and not it.column and sab.macroConns[m] and sab.sizes[m] and not IsMacroClass(m, "buildmodule") then
       if fits[m] == nil then
-        fits[m] = #poses(probe, m, false, true, true) > 0
+        fits[m] = #buildPoses(probe, m, false, true, true) > 0
         if not fits[m] then names[#names + 1] = m end
       end
       if not fits[m] then n = n + 1 end
@@ -2505,9 +2529,10 @@ end
 
 -- The pack's inputs from the run's items, kit and seed: the base list (each item's poses and volume, docks by body
 -- volume), the estimated side, the footprint shapes, the floors, the root floor.
+---@async
 local function prepare(run)
   local kit = run.kit
-  local probe = { u = kit.cell, a = kit.arms, R = run.subdivide or grid.subdivide }
+  local probe = { u = kit.cell, a = kit.arms, R = run.subdivide or grid.subdivide, work = 0, workBy = {}, workTotal = {} }
   local base, cells, spanXZ, tallest, below, longest, byMacro, turnEnd = {}, 0, 1, 1, 0, 0, {}, {}
   for i, it in ipairs(run.items) do turnEnd[it.turn or 0] = i end
   for i, it in ipairs(run.items) do
