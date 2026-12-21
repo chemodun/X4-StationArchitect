@@ -38,6 +38,10 @@ grid.shortRise = 3
 -- a new station on a root pier gets a footprint whose long side lays its longest module flat beside the root
 -- column, while that side stays within this share of the plot limit (eval switch: nil turns it off)
 grid.flatShare = 0.5
+-- the room check chains each dock to the block as the pack does; the pack starts on the room check's footprint
+-- (eval switches)
+grid.roomChains = true
+grid.roomShapeFirst = true
 -- footprint estimate: grid cells per module cell
 local FILL = 1.6
 -- a box may reach this share of a cell past its face
@@ -2230,12 +2234,21 @@ local function frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
 end
 
 -- The bill's docks the faces outside the block take, per macro: the root pier, the build modules, every other pier,
--- then every dock area, on an empty frame with the chains left out (an upper bound); a macro's first miss ends its
--- count, a miss commits nothing.
+-- then every dock area, on an empty frame (chains to any floor cell, or none with grid.roomChains off: an upper
+-- bound); a macro's first miss ends its count, a miss commits nothing.
 ---@async
 local function dockRoom(kit, base, sx, sz, tallest, seed, R, rootY, pierItem, progress)
   local g = frame(kit, sx, sz, tallest, seed, R, rootY, pierItem)
-  g.roomOnly = true
+  if grid.roomChains then
+    -- a cross with a free down arm on every free floor cell: chains as in the pack, entries anywhere under the block
+    for x = 0, sx - 1 do
+      for z = 0, sz - 1 do
+        if not g.occ[key(g, x, 0, z)] then addCross(g, { x, 0, z }, { kind = "room" }) end
+      end
+    end
+  else
+    g.roomOnly = true
+  end
   -- [macro .. face]: the spot of the macro's last fit there; nothing placed here frees a spot, so earlier ones stay refused
   g.dock.resume = {}
   local fit, missed, hints = {}, {}, {}
@@ -2640,6 +2653,15 @@ local function pack(run)
   local P = prepare(run)
   local kit, probe, base, cells, s, shapes, tallest, S, height, rootY = P.kit, P.probe, P.base, P.cells, P.s, P.shapes, P.tallest, P.S, P.height, P.rootY
   run.packR = probe.R
+  -- the room check's footprint first: a bill capped at its counts that fits there packs once
+  local wx, wz = tostring(run.roomShape or ""):match("^(%d+)x(%d+)$")
+  if wx and grid.roomShapeFirst then
+    local rx, rz = tonumber(wx), tonumber(wz)
+    for i = #shapes, 1, -1 do
+      if shapes[i][1] == rx and shapes[i][2] == rz then table.remove(shapes, i) end
+    end
+    table.insert(shapes, 1, { rx, rz })
+  end
   local costs = grid.costs or { W_COST }
   sab.Debug("grid: cell %.0f x %.0f x %.0f m in %d^3 occupancy cells, estimated footprint %d x %d cells, %d footprints, %d modules, %.0f module cells, poses %.1f s",
     probe.u[1], probe.u[2], probe.u[3], probe.R, s, s, #shapes, #base, cells, getElapsedTime() - started)

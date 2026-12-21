@@ -2123,7 +2123,7 @@ function planner.Run(target)
   sab.Debug("planned:\n%s", planner.Print(plan))
   -- every goal is met already
   if not plan.adds then return nil, plan end
-  return sab.StartBill(planner.Turns(plan), { grid = true, moduleRace = target.moduleRace }), plan
+  return sab.StartBill(planner.Turns(plan), { grid = true, moduleRace = target.moduleRace, roomShape = target.roomShape }), plan
 end
 
 sab.planner = planner

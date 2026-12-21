@@ -2004,7 +2004,7 @@ end
 
 -- gridRoute: read every module's connection geometry too, then pack on the grid (StartBill).
 -- opts.stopOnFail: the run stops at its first failed placement. opts.packOnly: a grid run stops once packed (layout
--- experiments).
+-- experiments). opts.roomShape: the room check's footprint ("WxD"), packed first.
 function sab.StartRun(items, connector, turns, gridRoute, opts)
   if sab.run then
     sab.Error("a run is already active")
@@ -2033,7 +2033,7 @@ function sab.StartRun(items, connector, turns, gridRoute, opts)
   if box then plot.shrinkGrowth("a new run", box) end
   local run = { items = items, next = 1, phase = "begin", placed = 0, failed = 0, connector = connector, turns = turns,
     stopOnFail = opts and opts.stopOnFail, packOnly = opts and opts.packOnly, moduleRace = opts and opts.moduleRace,
-    subdivide = opts and opts.subdivide, started = getElapsedTime(), frames = 0, searchFrames = 0, searches = 0 }
+    subdivide = opts and opts.subdivide, roomShape = opts and opts.roomShape, started = getElapsedTime(), frames = 0, searchFrames = 0, searches = 0 }
   readPlanState(run, editor)
   if engineLost then return false end
   local cs = connector and sab.sizes[connector.macro]
@@ -2726,7 +2726,8 @@ function sab.TargetSpec(ctx)
   return { set = ctx.set, station = ctx.station, sunlight = ctx.sunlight, goals = goals, ships = ships, resupplies = resupplies, shipBays = shipBays, special = special,
     fullCycle = t.fullCycle, workforce = t.workforce, selfSufficient = t.fullCycle and t.workforce and t.selfSufficient,
     race = t.race, moduleRace = t.moduleRace ~= "any" and t.moduleRace or nil, storageHours = t.storageHours or keptStorageHours(), docks = t.docks, exclude = t.exclude,
-    room = R and R.result and R.station == ctx.station and R.result.fit or nil }
+    room = R and R.result and R.station == ctx.station and R.result.fit or nil,
+    roomShape = R and R.result and R.station == ctx.station and R.result.shape or nil }
 end
 
 function sab.RunTarget()
@@ -3702,6 +3703,8 @@ function sab.StartPending()
   local R = sab.room
   ---@diagnostic disable-next-line: inject-field
   p.spec.room = R and R.station == p.station and R.result and R.result.fit or nil
+  ---@diagnostic disable-next-line: inject-field
+  p.spec.roomShape = R and R.station == p.station and R.result and R.result.shape or nil
   ---@diagnostic disable-next-line: assign-type-mismatch
   sab.expanded, sab.tab = true, p.form
   if sab.planner.Run(p.spec) then sab.panelDirty = true end
