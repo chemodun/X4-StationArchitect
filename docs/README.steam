@@ -193,7 +193,7 @@ In the game's Extension Options, the Station Architect page has two settings:
 [/list]
 [h2][b]Changelog[/b][/h2]
 
-[h2][1.44] - 2026-12-20[/h2]
+[h2][1.44] - 2026-12-21[/h2]
 [list]
 [*] Added
 [list]
@@ -212,6 +212,7 @@ In the game's Extension Options, the Station Architect page has two settings:
 [*] An upgrade planned storage the station already had
 [*] A ware the station needs only a trickle of got no production module at all when a far faster modded module was among the blueprints
 [*] An upgrade could leave piers and dock areas out: no connection structure to hang them on, or approach lanes that crossed the station
+[*] A run could ask for a plot licence one kilometre larger than the layout needs
 [/list]
 [/list]
 [h2][1.43] - 2026-12-20[/h2]
