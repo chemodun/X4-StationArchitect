@@ -3,12 +3,12 @@
   id="ws_3827769999"
   name="Station Architect"
   author="Chem O`Dun"
-  version="143"
-  date="2026-12-20"
+  version="144"
+  date="2026-12-21"
   save="false"
   sync="false"
   enabled="true"
-  lastupdate="1797720779"
+  lastupdate="1797857929"
   description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is bought until you press Confirm.">
   <text language="7"
     description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is bought until you press Confirm."></text>

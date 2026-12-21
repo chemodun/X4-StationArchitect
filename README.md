@@ -179,7 +179,7 @@ In the game's Extension Options, the Station Architect page has two settings:
 
 ## Changelog
 
-### [1.44] - 2026-12-20
+### [1.44] - 2026-12-21
 
 - Added
   - **Docking** sliders stop at the piers and dock areas the room around the station takes, and a line says how many fit of what the trade needs; a bar above the buttons shows that check, and **Run** waits for it
@@ -193,6 +193,7 @@ In the game's Extension Options, the Station Architect page has two settings:
   - An upgrade planned storage the station already had
   - A ware the station needs only a trickle of got no production module at all when a far faster modded module was among the blueprints
   - An upgrade could leave piers and dock areas out: no connection structure to hang them on, or approach lanes that crossed the station
+  - A run could ask for a plot licence one kilometre larger than the layout needs
 
 ### [1.43] - 2026-12-20
 
