@@ -867,9 +867,9 @@ function plot.change(box, shrink, quiet)
   local faces, need = { pos = {}, neg = {}, uncapped = {} }, 0
   for i, axis in ipairs(AXES) do
     local hp, hn = math.ceil(have.pos[i] / PLOT_STEP - 0.001), math.ceil(have.neg[i] / PLOT_STEP - 0.001)
-    -- the editor refuses a module whose box ends on a plot face
-    local p = math.max(0, math.ceil((box.max[i] + PLOT_MARGIN) / PLOT_STEP))
-    local n = math.max(0, math.ceil((PLOT_MARGIN - box.min[i]) / PLOT_STEP))
+    -- the editor refuses a module whose box ends on a plot face; 1 m slack for the placement's float noise
+    local p = math.max(0, math.ceil((box.max[i] + PLOT_MARGIN) / PLOT_STEP - 0.001))
+    local n = math.max(0, math.ceil((PLOT_MARGIN - box.min[i]) / PLOT_STEP - 0.001))
     if not shrink then p, n = math.max(p, hp), math.max(n, hn) end
     if p + n == 0 then p = 1 end
     need = math.max(need, (p + n) * PLOT_STEP)
@@ -924,8 +924,8 @@ end
 function plot.boxFaces(box)
   local e = { pos = {}, neg = {} }
   for i = 1, 3 do
-    e.pos[i] = math.max(0, math.ceil((box.max[i] + PLOT_MARGIN) / PLOT_STEP)) * PLOT_STEP
-    e.neg[i] = math.max(0, math.ceil((PLOT_MARGIN - box.min[i]) / PLOT_STEP)) * PLOT_STEP
+    e.pos[i] = math.max(0, math.ceil((box.max[i] + PLOT_MARGIN) / PLOT_STEP - 0.001)) * PLOT_STEP
+    e.neg[i] = math.max(0, math.ceil((PLOT_MARGIN - box.min[i]) / PLOT_STEP - 0.001)) * PLOT_STEP
   end
   return e
 end

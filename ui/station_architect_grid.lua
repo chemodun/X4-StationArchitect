@@ -2111,7 +2111,7 @@ local function seedGrid(g, S)
     end
   end
   for _, E in ipairs(S.entries) do
-    local M = { item = { macro = E.macro, placedIdx = E.idx, emitted = true }, node = { 0, 0, 0 }, ports = {}, outPorts = {}, existing = true,
+    local M = { item = { macro = E.macro, placedIdx = E.idx, emitted = true }, node = { 0, 0, 0 }, ports = {}, outPorts = {}, existing = true, column = E.column,
       pose = { pos = { E.pos[1] + shift[1], E.pos[2] + shift[2], E.pos[3] + shift[3] }, rows = E.rows, cells = {} } }
     -- the box in grid metres: node 0 at 0
     M.box = { min = {}, max = {} }
@@ -2197,6 +2197,10 @@ local function frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
     started = getElapsedTime() }
   if seed then seedGrid(g, seed) end
   dockInit(g, kit)
+  -- a standing dock under the block or past the footprint has no occupancy cell: the dock stage tests its body
+  for _, M in ipairs(g.modules) do
+    if M.existing and M.column then g.dock.bodies[#g.dock.bodies + 1] = M.box end
+  end
   if pierItem and not g.root then spine(g) end
   return g
 end
