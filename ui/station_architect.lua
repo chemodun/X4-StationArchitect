@@ -892,8 +892,8 @@ function sab.PlotFaces(box)
   return select(4, plot.change(box, false, true))
 end
 
--- Per axis, the shift of box (metres) that leaves the plot the least growth: its low face just inside a whole km
--- face, the fewest faces winning, the smaller shift on a tie; 0 where nothing beats the box as it is.
+-- Per axis, the shift of box (metres) that leaves the plot the least growth, then the least plot once a run from an
+-- empty plan has fitted it: its low face just inside a whole km face; 0 where nothing beats the box as it is.
 function sab.PlotShift(box)
   local shift = { 0, 0, 0 }
   for i = 1, 3 do
@@ -901,15 +901,15 @@ function sab.PlotShift(box)
     local moved = { min = { box.min[1], box.min[2], box.min[3] }, max = { box.max[1], box.max[2], box.max[3] } }
     local function total(s)
       moved.min[i], moved.max[i] = lo + s, hi + s
-      return select(4, plot.change(moved, false, true)).uncapped[i]
+      return select(4, plot.change(moved, false, true)).uncapped[i], select(4, plot.change(moved, true, true)).uncapped[i]
     end
-    local best, bestTotal = 0, total(0)
+    local best, grown, fitted = nil, total(0)
     for n = 0, math.ceil((hi - lo) / PLOT_STEP) + 2 do
       local s = PLOT_MARGIN - n * PLOT_STEP - lo
-      local t = total(s)
-      if t < bestTotal or (t == bestTotal and best ~= 0 and math.abs(s) < math.abs(best)) then best, bestTotal = s, t end
+      local t, f = total(s)
+      if t < grown or t == grown and (f < fitted or f == fitted and (not best or math.abs(s) < math.abs(best))) then best, grown, fitted = s, t, f end
     end
-    shift[i] = best
+    shift[i] = best or 0
   end
   return shift
 end

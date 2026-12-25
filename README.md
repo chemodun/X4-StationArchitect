@@ -179,6 +179,18 @@ In the game's Extension Options, the Station Architect page has two settings:
 
 ## Changelog
 
+### [1.45] - 2026-12-??
+
+- Changed
+  - A station fills its lower floors before it grows higher
+  - The search for places for piers and dock areas is faster on stations with connection structures of several races
+- Fixed
+  - A new station with only a wide pier (approach lanes on three sides), or with no pier at all, could end with nothing placed
+  - Modules of an upgrade could reach into the station's pier
+  - A large upgrade with many habitats could grow past the 20 km plot limit and end with nothing placed
+  - Some upgrades of stations built by hand ended with nothing placed
+  - A new station kept a plot up to a kilometre per side larger than it needs
+
 ### [1.44] - 2026-12-21
 
 - Added
