@@ -39,7 +39,7 @@ Tell the build menu what your station should produce or build: this extension wo
 [*] Available on Steam: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2042901274]SirNukes Mod Support APIs[/url]
 [*] Available on Nexus Mods: [url=https://www.nexusmods.com/x4foundations/mods/503]Mod Support APIs[/url]
 [/list]
-[*] [b]Options Helper[/b]: Version [b]1.10[/b] or higher by [url=https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659]Chem O`Dun[/url].
+[*] [b]Options Helper[/b]: Version [b]1.30[/b] or higher by [url=https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659]Chem O`Dun[/url].
 [list]
 [*] Available on Steam: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3715253556]Options Helper[/url]
 [*] Available on Nexus Mods: [url=https://www.nexusmods.com/x4foundations/mods/2089]Options Helper[/url]
@@ -167,11 +167,13 @@ The manual route: [b]Add[/b] puts a row in the bill, with the category of the ro
 
 [h2][b]Options[/b][/h2]
 
-In the game's Extension Options, the Station Architect page has two settings:
+In the game's Extension Options, the Station Architect page has four settings:
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/options_page.png[/img]
 [list]
 [*] [b]Count research resources as station consumption[/b] (off by default): the game reports the resources of a research in progress as an hourly consumption of the station, the whole amount over the research time, so a short research with a large bill reads as millions per hour. Off, a plan leaves them out as the one-time need they are. On, a plan covers them with production modules.
+[*] [b]Station shape[/b]: the base a run builds a new station on. [b]Cube[/b] (the default): a square base, the station as close to a cube as its modules and docks allow. [b]Small plot[/b]: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), and keeps to them up to twelve. [b]Long[/b]: a base twice as long as wide. A standing station keeps its place; in [b]Cube[/b] and [b]Small plot[/b] it grows on its shorter side first.
+[*] [b]Trade through piers[/b] (70 % by default, 50 to 95 %): the share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion.
 [*] [b]Debug Level[/b] (None, Debug, Trace) for the game log.
 [/list]
 [h2][b]Videos[/b][/h2]
@@ -193,6 +195,31 @@ In the game's Extension Options, the Station Architect page has two settings:
 [/list]
 [h2][b]Changelog[/b][/h2]
 
+[h2][1.45] - 2026-12-??[/h2]
+[list]
+[*] Added
+[list]
+[*] Option "Station shape": [b]Cube[/b] (new default), [b]Small plot[/b] or [b]Long[/b] (the shape until now)
+[*] Option "Trade through piers": the share of the trade planned for piers, the rest goes to dock areas
+[/list]
+[*] Changed
+[list]
+[*] Stations are close to a cube and need a smaller plot, the layout is calculated faster
+[*] Small stations take short piers where their race has one
+[*] Where not all piers find room, the dock areas are cut in the same proportion
+[*] Options Helper 1.30 or higher is required
+[*] A station fills its lower floors before it grows higher
+[*] The search for places for piers and dock areas is faster on stations with connection structures of several races
+[/list]
+[*] Fixed
+[list]
+[*] A new station with only a wide pier (approach lanes on three sides), or with no pier at all, could end with nothing placed
+[*] Modules of an upgrade could reach into the station's pier
+[*] A large upgrade with many habitats could grow past the 20 km plot limit and end with nothing placed
+[*] Some upgrades of stations built by hand ended with nothing placed
+[*] A new station kept a plot up to a kilometre per side larger than it needs
+[/list]
+[/list]
 [h2][1.44] - 2026-12-21[/h2]
 [list]
 [*] Added
