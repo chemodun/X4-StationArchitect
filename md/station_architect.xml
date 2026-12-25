@@ -25,6 +25,8 @@
         <set_value name="$cfg" exact="table[
           $debugLevel = 'none',
           $countResearch = 0,
+          $stationShape = 'cube',
+          $pierShare = 70,
         ]" />
         <do_if value="@player.entity.$StationArchitectConfig == null">
           <set_value name="player.entity.$StationArchitectConfig" exact="$cfg" />
@@ -60,7 +62,7 @@
           </actions>
         </cue>
 
-        <cue name="Options_Menu" instantiate="true" version="3">
+        <cue name="Options_Menu" instantiate="true" version="4">
           <conditions>
             <event_cue_signalled />
           </conditions>
@@ -79,6 +81,43 @@
               <param name="data" value="$cfg" />
               <param name="handle" value="Handle_Checkbox_Changed" />
               <param name="mouseOverText" value="{1972092448, 90002}" />
+            </run_actions>
+            <set_value name="$shapeOptions" exact="[
+              table[$text = {1972092448, 90011}, $value = 'cube'],
+              table[$text = {1972092448, 90012}, $value = 'box'],
+              table[$text = {1972092448, 90013}, $value = 'long']
+            ]" />
+            <set_value name="$shapeIndexes" exact="['cube', 'box', 'long']" />
+            <set_value name="$shapeCurrentIndex" exact="$shapeIndexes.indexof.{@$cfg.$stationShape}" />
+            <do_if value="$shapeCurrentIndex == 0">
+              <set_value name="$shapeCurrentIndex" exact="1" />
+            </do_if>
+            <run_actions ref="md.Options_Helper.Add_Dropdown">
+              <param name="id" value="'stationShape'" />
+              <param name="options" value="$shapeOptions" />
+              <param name="currentIndex" value="$shapeCurrentIndex" />
+              <param name="col" value="1" />
+              <param name="textColSpan" value="6" />
+              <param name="text" value="{1972092448, 90010}" />
+              <param name="dropdownColSpan" value="6" />
+              <param name="handle" value="Handle_Dropdown_Changed" />
+              <param name="mouseOverText" value="{1972092448, 90014}" />
+            </run_actions>
+            <remove_value name="$shapeOptions" />
+            <remove_value name="$shapeIndexes" />
+            <remove_value name="$shapeCurrentIndex" />
+            <run_actions ref="md.Options_Helper.Add_Slider">
+              <param name="id" value="'pierShare'" />
+              <param name="text" value="{1972092448, 90003}" />
+              <param name="textColSpan" value="6" />
+              <param name="colSpan" value="6" />
+              <param name="min" value="50" />
+              <param name="max" value="95" />
+              <param name="step" value="5" />
+              <param name="suffix" value="' %'" />
+              <param name="data" value="$cfg" />
+              <param name="handle" value="Handle_Slider_Changed" />
+              <param name="mouseOverText" value="{1972092448, 90004}" />
             </run_actions>
 
             <run_actions ref="md.Options_Helper.Add_Title_Row">
@@ -152,6 +191,21 @@
             <raise_lua_event name="'StationArchitect.ConfigChanged'" />
             <include_actions ref="ReadDebugChances" />
             <debug_text text="'StationArchitect: Options: %s set to %s'.[event.param.$echo.$valueId, @event.param.$checked]" chance="$debugChance" />
+            <include_actions ref="ClearDebugChances" />
+          </actions>
+        </cue>
+
+        <cue name="Handle_Slider_Changed" instantiate="true" version="1">
+          <conditions>
+            <event_cue_signalled />
+          </conditions>
+          <actions>
+            <set_value name="$resultTable" exact="player.entity.$StationArchitectConfig" />
+            <include_actions ref="md.Options_Helper.Process_Slider_Changed" />
+            <remove_value name="$resultTable" />
+            <raise_lua_event name="'StationArchitect.ConfigChanged'" />
+            <include_actions ref="ReadDebugChances" />
+            <debug_text text="'StationArchitect: Options: %s set to %s'.[event.param.$echo.$valueId, @event.param.$value]" chance="$debugChance" />
             <include_actions ref="ClearDebugChances" />
           </actions>
         </cue>

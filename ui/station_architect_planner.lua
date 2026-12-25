@@ -65,12 +65,18 @@ local planner = {
   -- sizing rules
   storageHours = 4,           -- storage per ware: hours of its hourly flow, unless the target sets its own
   shipLoadout = 1.0,          -- equipment of a planned ship: vanilla's High loadout preset
-  lShare = 0.7,               -- share of the trade volume carried by L/XL ships, the rest by M
+  lShare = 0.7,               -- share of the trade volume carried by L/XL ships, the rest by M; the option pierShare sets it
   pierDockM3PerHour = 250000, -- L/XL trade volume one pier dock serves per hour
   mDockM3PerHour = 150000,    -- M trade volume one M dock of a dock area serves per hour
   basePierDocks = 3,          -- a station without docks gets at least this, as vanilla's smallest prefabs
   baseDockAreas = 1,
   bigPier = 3,               -- piers with more docks: one per station at most, at the bottom
+  smallDocks = 6,            -- a station of up to this many pier docks takes short piers (not in the Long shape)
+  growDocks = 12,            -- one standing on short piers keeps to them up to this many
+  smallBays = 1,             -- with more XL build modules than this the base is wide enough for long ones
+  wideLane = 3000,           -- an XL build module by its approach lanes: at least this wide, metres
+  shortPier = 1000,          -- a short pier: its longest side under this, metres, its lanes in one direction
+  anyShort = false,          -- a module race without a short pier takes another race's
   livingStart = 0.3,          -- share of the turns done before the habitats and what only feeds them
   idleFactor = 10,            -- a producer over this many times its demand: a better fit, else a warning
   -- set -> catalogue of owned module blueprints
@@ -1045,10 +1051,25 @@ local function tradeAfter(station, plan, lack)
   return flow
 end
 
--- Piers and dock areas for the station's whole trade after the plan, less those it has; the base only while it has
--- none. One macro per kind, the station's most used first: plan.docking[kind] = { macro, have, max, count, asked,
--- room }. A count the player set (target.docks[kind] = { macro, count, max }) follows a new max, its part above have
--- scaled (asked); target.room[macro] (new docks the faces outside the block take) caps count at room, max stays the need.
+-- Whether a pier is short: its lanes in one direction, its longest side under planner.shortPier.
+function planner.IsShort(macro, approaches)
+  local s = approaches == 1 and sab.sizes[macro]
+  return s and 2 * math.max(s.maxX, s.maxY, s.maxZ) < planner.shortPier or false
+end
+
+-- Whether a macro is a build module with the approach lanes of an XL one.
+local function wideBay(macro)
+  for _, z in ipairs(IsMacroClass(macro, "buildmodule") and sab.geo.zoneBoxes(macro, { 0, 0, 0 }, { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }) or {}) do
+    for i = 1, 3 do
+      if math.abs(z.dir[i]) < 0.5 and z.max[i] - z.min[i] >= planner.wideLane then return true end
+    end
+  end
+  return false
+end
+
+-- Piers and dock areas for the whole trade after the plan, less those it has: plan.docking[kind] = { macro, have, max, count, start,
+-- asked, room, from }. asked: the player's count on the new max, set for the pier from; room: target.room's cap, max stays the
+-- need (the room job's key); start: the count without the player's, areas in proportion to the piers that find room.
 local function planDocks(plan, target, cat, lack, warn)
   local counts = plan.counts
   local flow = plan.flow.import + plan.flow.export
@@ -1066,51 +1087,79 @@ local function planDocks(plan, target, cat, lack, warn)
     end
     return pick
   end
-  -- whole piers of one size, the largest up to bigPier docks, so an upgrade adds more of the same
-  local piers, small = candidates(cat.dock, target.moduleRace, function(e) return e.group == "pier" end), {}
-  for _, e in ipairs(piers) do
-    if e.capacity <= planner.bigPier then small[#small + 1] = e end
-  end
-  local pier = most(small)
-  if not pier then
-    for _, e in ipairs(small) do
-      if not pier or e.capacity > pier.capacity or (e.capacity == pier.capacity and e.approaches < pier.approaches) then pier = e end
-    end
-    pier = pier or piers[#piers]
-  end
   local areas = candidates(cat.dock, target.moduleRace, function(e) return e.group == "dock" end)
   local area = most(areas) or areas[1]
   plan.areaDocksM = math.max(1, area and area.docksM or 1)
-  plan.basePierDocks = havePierDocks > 0 and 0 or planner.basePierDocks
+  -- whole piers of one size, the largest up to bigPier docks, so an upgrade adds more of the same; a small station takes
+  -- short ones, a long pier alone would set the side of its plot
+  local compact = sab.grid.Shape() ~= "long"
+  local function isPier(e) return e.group == "pier" end
+  local function short(e) return isPier(e) and planner.IsShort(e.macro, e.approaches) end
+  local function isShort(e) return compact and short(e) end
+  local function pick(list, fits)
+    local some, best = {}, nil
+    for _, e in ipairs(list) do
+      if fits(e) then
+        some[#some + 1] = e
+        if not best or e.capacity > best.capacity or (e.capacity == best.capacity and e.approaches < best.approaches) then best = e end
+      end
+    end
+    return most(some) or best
+  end
+  local piers = candidates(cat.dock, target.moduleRace, isPier)
+  local shorts = planner.anyShort and candidates(cat.dock, target.moduleRace, isShort) or piers
+  local own, bays = most(piers) or most(shorts), 0
+  -- the first pier brings the least a station gets; short ones do when all of them stand
+  plan.basePierDocks = (havePierDocks == 0 or own and isShort(own) and havePierDocks < planner.basePierDocks) and planner.basePierDocks or 0
   plan.baseDockAreas = haveAreas > 0 and 0 or planner.baseDockAreas
   local need, needAreas = dockNeed(plan, flow)
+  local allDocks, allAreas = need, needAreas
+  for _, list in ipairs({ counts, mine }) do
+    for m, n in pairs(list) do if wideBay(m) then bays = bays + n end end
+  end
+  local small = (own and isShort(own) and need <= planner.growDocks or havePierDocks == 0 and need <= planner.smallDocks)
+      and bays <= planner.smallBays and sab.GridCross(plan.set)
+  local pier = small and pick(shorts, isShort)
+      or pick(piers, function(e) return e.capacity <= planner.bigPier and not isShort(e) end)
+      or pick(piers, function(e) return e.capacity <= planner.bigPier end) or piers[#piers]
   need, needAreas = math.max(0, need - havePierDocks), math.max(0, needAreas - haveAreas)
   if need > 0 and not pier then warn("no owned pier") end
   if needAreas > 0 and not area then warn("no owned dock area") end
   plan.docking = {}
-  local function size(kind, e, add)
+  local function size(kind, e, add, fair)
     if not e then return end
     local have = mine[e.macro] or 0
     local top = have + add
     local fit = target.room and target.room[e.macro]
     local room = fit and math.min(top, have + fit) or nil
-    local count, set = top, (target.docks or {})[kind]
-    if set and set.macro == e.macro then
-      count = set.count
-      if set.max ~= top and set.max > have then
-        count = have + math.floor((count - have) * (top - have) / (set.max - have) + 0.5)
+    local start = math.min(room or top, have + (fair or add))
+    local count, set = start, (target.docks or {})[kind]
+    local other = set and set.macro ~= e.macro and cat.byMacro[set.macro]
+    local from = other and short(other) ~= short(e) and set.macro or nil
+    if set and (from or set.macro == e.macro) then
+      local was = mine[set.macro] or 0
+      count = from and top or set.count
+      if set.max > was and (from or set.max ~= top) then
+        count = have + math.floor((set.count - was) * (top - have) / (set.max - was) + 0.5)
+        -- another kind of pier: who asked for some keeps one
+        if from and set.count > was then count = math.max(count, have + 1) end
       end
     end
     local asked = math.max(have, math.min(top, count))
     count = math.min(room or top, asked)
-    plan.docking[kind] = { macro = e.macro, have = have, max = top, count = count, asked = asked, room = room }
+    plan.docking[kind] = { macro = e.macro, have = have, max = top, count = count, start = start, asked = asked, room = room, from = from }
     if count > have then
       counts[e.macro] = (counts[e.macro] or 0) + count - have
       plan.adds = true
     end
   end
   size("pier", pier, pier and ceil(need / pier.capacity) or 0)
-  size("area", area, needAreas)
+  local d, fair = plan.docking.pier, needAreas
+  if d and d.room and d.room < d.max then
+    local placed = (havePierDocks + (d.room - d.have) * pier.capacity) / allDocks
+    fair = math.min(needAreas, math.max(plan.baseDockAreas, ceil(allAreas * placed) - haveAreas))
+  end
+  size("area", area, needAreas, fair)
 end
 
 -- *** the plan ***

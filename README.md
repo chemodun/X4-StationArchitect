@@ -37,7 +37,7 @@ Tell the build menu what your station should produce or build: this extension wo
 - **Mod Support APIs**: Version **1.95** or higher by [SirNukes](https://next.nexusmods.com/profile/sirnukes?gameId=2659).
   - Available on Steam: [SirNukes Mod Support APIs](https://steamcommunity.com/sharedfiles/filedetails/?id=2042901274)
   - Available on Nexus Mods: [Mod Support APIs](https://www.nexusmods.com/x4foundations/mods/503)
-- **Options Helper**: Version **1.10** or higher by [Chem O`Dun](https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659).
+- **Options Helper**: Version **1.30** or higher by [Chem O`Dun](https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659).
   - Available on Steam: [Options Helper](https://steamcommunity.com/sharedfiles/filedetails/?id=3715253556)
   - Available on Nexus Mods: [Options Helper](https://www.nexusmods.com/x4foundations/mods/2089)
 - **Print Extension List**: Version **1.00** or higher by [Chem O`Dun](https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659).
@@ -155,11 +155,13 @@ The manual route: **Add** puts a row in the bill, with the category of the row a
 
 ## Options
 
-In the game's Extension Options, the Station Architect page has two settings:
+In the game's Extension Options, the Station Architect page has four settings:
 
 ![The Station Architect page in the Extension Options](docs/images/options_page.png)
 
 - **Count research resources as station consumption** (off by default): the game reports the resources of a research in progress as an hourly consumption of the station, the whole amount over the research time, so a short research with a large bill reads as millions per hour. Off, a plan leaves them out as the one-time need they are. On, a plan covers them with production modules.
+- **Station shape**: the base a run builds a new station on. **Cube** (the default): a square base, the station as close to a cube as its modules and docks allow. **Small plot**: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), and keeps to them up to twelve. **Long**: a base twice as long as wide. A standing station keeps its place; in **Cube** and **Small plot** it grows on its shorter side first.
+- **Trade through piers** (70 % by default, 50 to 95 %): the share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion.
 - **Debug Level** (None, Debug, Trace) for the game log.
 
 ## Videos
@@ -181,7 +183,14 @@ In the game's Extension Options, the Station Architect page has two settings:
 
 ### [1.45] - 2026-12-??
 
+- Added
+  - Option "Station shape": **Cube** (new default), **Small plot** or **Long** (the shape until now)
+  - Option "Trade through piers": the share of the trade planned for piers, the rest goes to dock areas
 - Changed
+  - Stations are close to a cube and need a smaller plot, the layout is calculated faster
+  - Small stations take short piers where their race has one
+  - Where not all piers find room, the dock areas are cut in the same proportion
+  - Options Helper 1.30 or higher is required
   - A station fills its lower floors before it grows higher
   - The search for places for piers and dock areas is faster on stations with connection structures of several races
 - Fixed

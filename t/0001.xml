@@ -67,6 +67,13 @@
       <t id="90000">Station Architect</t>
       <t id="90001">Count research resources as station consumption</t>
       <t id="90002">Off: the resources of a research in progress are a one-time need and add no modules to a plan. On: they count as the station's hourly consumption, as the game reports it, and a plan covers them with production modules.</t>
+      <t id="90003">Trade through piers</t>
+      <t id="90004">The share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion. Applies to new plans and upgrades, docks that stand always stay.</t>
+      <t id="90010">Station shape</t>
+      <t id="90011">Cube</t>
+      <t id="90012">Small plot</t>
+      <t id="90013">Long</t>
+      <t id="90014">The base a run builds a new station on. Cube: a square base, the station as close to a cube as its modules and docks allow. Small plot: a base chosen for a small plot, up to 2.5 times as long as wide. In both a small station takes short piers with one approach lane if its module race has one. Long: a base twice as long as wide. A standing station keeps its place; in Cube and Small plot it grows on its shorter side first.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debug</t>

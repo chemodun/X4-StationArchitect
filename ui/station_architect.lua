@@ -103,6 +103,10 @@ function sab.ReadConfig()
   sab.cfg = (type(cfg) == "table") and cfg or {}
   sab.debugLevel = tostring(sab.cfg.debugLevel or "none")
   sab.countResearch = sab.cfg.countResearch == true or sab.cfg.countResearch == 1
+  sab.planner.lShare = math.max(50, math.min(95, tonumber(sab.cfg.pierShare) or 70)) / 100
+  -- the base the grid packs a station on (grid.Shape)
+  local shape = sab.cfg.stationShape
+  sab.stationShape = (shape == "box" or shape == "long") and shape or "cube"
   sab.panelDirty = true
 end
 
@@ -1224,6 +1228,17 @@ local function sixArms(conns)
   return true
 end
 
+-- Whether the set's owned blueprints hold a cross the grid can take; without one a run packs plain.
+function sab.GridCross(set)
+  for _, m in ipairs(sab.planner.Blueprints(set or "", "moduletypes_other")) do
+    if IsMacroClass(m, "connectionmodule") then
+      sab.macroConns[m] = sab.macroConns[m] or sab.Connections(m)
+      if #(sab.macroConns[m] or {}) >= 6 and sixArms(sab.macroConns[m]) then return true end
+    end
+  end
+  return false
+end
+
 -- Two opposed collinear connections on a thin body make a strut: length, own axis, end names.
 local function strutOf(macro, conns)
   if #conns ~= 2 then return nil end
@@ -1452,8 +1467,8 @@ local function approaches(macro)
   return n
 end
 
--- The root of a detached grid: the bill's pier with the fewest approach directions, else one owned pier more
--- (the plan's race first, then the fewest approach directions, then the most docks up to a big pier).
+-- The root of a detached grid: the bill's pier with the fewest approach directions, else one owned pier more (the plan's race,
+-- the fewest approach directions, a short one beside a station on short piers, the most docks up to a big pier).
 local function rootPier(run)
   local best
   for _, it in ipairs(run.items) do
@@ -1461,11 +1476,14 @@ local function rootPier(run)
   end
   if best then return best end
   local race = run.kitRace
+  local function isShort(m) return IsMacroClass(m, "pier") and sab.planner.IsShort(m, approaches(m)) end
+  local short = false
+  for _, m in pairs(sab.grid.Shape() ~= "long" and run.macros or {}) do short = short or isShort(m) end
   local pick, pickKey
   for _, m in ipairs(owned("moduletypes_dock")) do
     if IsMacroClass(m, "pier") then
       local bays = #(ExtraUI.GetMacroDataEx(m, "dockingbays") or {})
-      local k = { (race ~= nil and raceOf(m) == race) and 0 or 1, approaches(m), bays <= sab.planner.bigPier and -bays or bays }
+      local k = { (race ~= nil and raceOf(m) == race) and 0 or 1, approaches(m), short and not isShort(m) and 1 or 0, bays <= sab.planner.bigPier and -bays or bays }
       local better = not pickKey
       for i = 1, pickKey and #k or 0 do
         if k[i] ~= pickKey[i] then
@@ -2092,7 +2110,7 @@ local function roomJob(station, spec, plan, spot)
     docks = docks or d.max > d.have
   end
   local entries = spot and {} or sab.ReadPlan()
-  local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace) }
+  local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace), "shape " .. sab.grid.Shape() }
   for macro, n in pairs(counts) do parts[#parts + 1] = macro .. "=" .. n end
   table.sort(parts)
   -- a moved or turned module changes the faces
@@ -3085,15 +3103,15 @@ local function addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t
   return tabOrder, stable.properties.y + stable:getVisibleHeight() + Helper.borderSize
 end
 
--- The plan's docking (planDocks); a dock count the player set keeps the plan's rescale, another macro or none drops
--- it. Without a plan nothing changes.
+-- The plan's docking (planDocks); a dock count the player set keeps the plan's rescale, another macro it was not carried
+-- to or none drops it. Without a plan nothing changes.
 local function syncDocks(t, plan)
   if not plan then return {} end
   local docking = plan.docking or {}
   t.docks = t.docks or {}
   for kind, d in pairs(t.docks) do
     local p = docking[kind]
-    if p and p.macro == d.macro then d.count, d.max = p.asked or p.count, p.max else t.docks[kind] = nil end
+    if p and (p.macro == d.macro or p.from == d.macro) then d.macro, d.count, d.max = p.macro, p.asked or p.count, p.max else t.docks[kind] = nil end
   end
   return docking
 end
@@ -3259,7 +3277,7 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
   y = stable.properties.y + stable:getVisibleHeight() + Helper.borderSize
 
   -- dock areas and piers from the station's own up to what the trade needs, selectable up to the room; back at the
-  -- most selectable a slider follows it again
+  -- plan's own count a slider follows it again
   if docking.area or docking.pier then
     local dtable = formTable(frame, tabOrder, y, buttonHeight)
     tabOrder = tabOrder + 1
@@ -3276,7 +3294,7 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
         heldSlider(row[1])
         row[1].handlers.onSliderCellChanged = function(_, v) value = v end
         row[1].handlers.onSliderCellConfirm = function()
-          t.docks[kind] = value < most and { macro = d.macro, count = value, max = d.max } or nil
+          t.docks[kind] = value ~= d.start and { macro = d.macro, count = value, max = d.max } or nil
           dirty()
         end
       end

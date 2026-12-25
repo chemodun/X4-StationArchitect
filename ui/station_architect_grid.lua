@@ -13,7 +13,7 @@ sab.grid = grid
 
 local yield = coroutine.yield
 
-local DIRS = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
+local DIRS = { [0] = { 0, 0, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
 local OPPOSITE = { 2, 1, 4, 3, 6, 5 }
 local ROLLS = { 0, math.pi / 2, math.pi, 3 * math.pi / 2 }
 -- the base budget of work units per frame follows the measured frame towards TARGET_DT, within the bounds; a value
@@ -58,7 +58,7 @@ local W_TOP, W_COST, W_CONTACT, W_CENTRE = 1000, 1000, 6, 1
 -- the level (the floor a module's box bottom lies in) first: above every other term, so a level fills before any
 -- pose a level higher is taken
 local W_LEVEL = 1e6
--- eval override for layout experiments: a list of new-cross costs, each packed
+-- eval override for layout experiments on "long": a list of new-cross costs, each packed
 ---@type number[]?
 grid.costs = nil
 -- footprint variants packed: steps to the estimated side, x-to-z side ratios at the same area, in this order;
@@ -73,8 +73,44 @@ grid.footprintRatios = { 1 / 2, 2, 1 }
 grid.footprintScales = { 1 }
 -- the root crosses stand above the deepest hanging pose, so the bottom row carries modules below itself too
 grid.sandwich = true
+-- the block's base: "cube" = square, "box" = up to grid.baseRatio times as long as wide, both the least plot first;
+-- "long" = the footprints of grid.footprintRatios. grid.shape: eval override of the player's option
+---@type string?
+grid.shape = nil
+function grid.Shape() return grid.shape or sab.stationShape or "cube" end
+grid.baseRatio = { cube = 1, box = 2.5 }
+-- the estimated floors: the claimed cells per floor times the first, the second on top; a block higher than its base is wide
+-- (the root of its area) times grid.baseTall comes last
+grid.baseFloors, grid.baseTall = { 1.7, 1 }, 1.3
+-- a plot counts this much more per time its longest side is longer than its shortest past a cube
+grid.baseCube = { cube = 0.3, box = 0.1 }
+-- the ranked bases the room check's bar counts; the bases packed turn by turn and (largestFirst) largest first: after a pack that leaves
+-- nothing out another one only when it is expected to save packPrice of the best one's worth per million work units (0: whenever it may
+-- save any, math.huge: one pack), the others while every layout leaves an item out, within baseMost work units
+grid.baseRooms, grid.baseTries, grid.largestFirst, grid.packPrice, grid.baseMost = 6, 2, true, 0.3, 3e6
+-- the work units of the ranking past its first base, in the pack and (roomMost) in the room check while docks are left out;
+-- the share of the base the docks' cells may fill (over 1: rows reach past it); the power a share of docks left out weighs by
+grid.roomUnits, grid.roomMost, grid.rowFill, grid.dockWeight = 3e5, 9e5, 1.25, 4
+-- the floors a pack is expected to take on a base: modules and aimCrosses crosses a module fill this share of its cells, spread by the
+-- power floorSpread. Sides up to aimApart km apart make a base too; of those that leave no more docks out than the best one by the
+-- estimated floors the least plot over the floors expected goes first
+grid.aim, grid.aimCrosses, grid.floorSpread, grid.aimApart = 0.62, 1.3, 14, 2
+-- the pack takes the room check's places of the same docks on the same bases over
+grid.keepRooms = true
+-- whether a pier may stand on end at a side face, as with "long"
+grid.pierUpright = false
+-- the km3 of plot a connector saved is worth
+grid.connectorKm3 = 1
+-- the root cross no higher than this share of the estimated floors (nil: over the deepest hanging pose, as "long")
+grid.rootShare = 0.4
 -- the lid: modules keep under the floors a perfect pack would need, a floor more each time one finds no place there
 grid.lid = true
+-- a finished layout closes up to the next lower whole kilometre of plot, in height and at its sides, while modules and crosses
+-- take no more than closeFill of the cells left; a module takes the place of others closeOusts times at most, closePatience
+-- times without fewer cells waiting, all within closeUnits work units
+grid.close, grid.closeFill, grid.closeOusts, grid.closePatience, grid.closeUnits = true, 0.7, 10, 4, 1e5
+-- then modules on crosses of their own move to where they need fewer
+grid.tidy = true
 -- an upgrade keeps the standing dock row under the block (off: its floor becomes the block's lowest)
 grid.seedRow = true
 -- a module reaching under floor 0 and the dock row keep clear of each other by the box
@@ -104,13 +140,53 @@ local function axisOf(di)
   return d[1] ~= 0 and 1 or d[2] ~= 0 and 2 or 3
 end
 
+-- The occupancy cells a pose fills and the cross cells they lie in, one by one: made when the pose is first placed, few of a macro's are.
+local function cellsOf(pose, R)
+  if not pose.cells then
+    local cells, ccells, lo, hi, clo, chi, wrap = {}, {}, pose.lo, pose.hi, pose.clo, pose.chi, pose.wrap
+    for x = lo[1], hi[1] do
+      for y = lo[2], hi[2] do
+        for z = lo[3], hi[3] do
+          if not (wrap and x >= 0 and x < R and y >= 0 and y < R and z >= 0 and z < R) then cells[#cells + 1] = { x, y, z } end
+        end
+      end
+    end
+    for x = clo[1], chi[1] do
+      for y = clo[2], chi[2] do
+        for z = clo[3], chi[3] do ccells[#ccells + 1] = { x, y, z } end
+      end
+    end
+    pose.cells, pose.ccells = cells, ccells
+  end
+  return pose
+end
+
+-- Whether two poses on one arm fill the same cells, with the same box and ports: evaluate sees one place.
+local function sameCells(a, b)
+  for i = 1, 3 do
+    if a.lo[i] ~= b.lo[i] or a.hi[i] ~= b.hi[i] or a.tlo[i] ~= b.tlo[i] or a.thi[i] ~= b.thi[i] or a.ftlo[i] ~= b.ftlo[i] or a.fthi[i] ~= b.fthi[i]
+        or math.floor(a.box.min[i] * 100 + 0.5) ~= math.floor(b.box.min[i] * 100 + 0.5) or math.floor(a.box.max[i] * 100 + 0.5) ~= math.floor(b.box.max[i] * 100 + 0.5) then
+      return false
+    end
+  end
+  if #a.ports ~= #b.ports then return false end
+  for _, p in ipairs(a.ports) do
+    local found = false
+    for _, q in ipairs(b.ports) do
+      found = found or p.di == q.di and p.node[1] == q.node[1] and p.node[2] == q.node[2] and p.node[3] == q.node[3]
+    end
+    if not found then return false end
+  end
+  return true
+end
+
 -- Every pose of a macro on a cross at the origin: the occupancy cells it fills (cross cell n holds occupancy
 -- cells R*n .. R*n+R-1), the cross cells they lie in, and its other connections that end on a cross position of
 -- the grid (a port carries a cross or a module there). wraps: a body may enter the cross's own cells up to its far
 -- arm's tip (wrap), those cells stay the cross's. first: stop at the first pose.
 -- boxOnly: no cells, cross cells or ports (the dock stage tests boxes); charge(n): the work of a pose built
 local function buildPoses(g, macro, dedupe, wraps, first, boxOnly, charge)
-  local geo, list, seen = sab.geo, {}, {}
+  local geo, list, seen = sab.geo, {}, { {}, {}, {}, {}, {}, {} }
   local conns, size = sab.macroConns[macro], sab.sizes[macro]
   if not (conns and size) then return list end
   local u, a, R = g.u, g.a, g.R or 1
@@ -138,19 +214,15 @@ local function buildPoses(g, macro, dedupe, wraps, first, boxOnly, charge)
         local ax = axisOf(di)
         local wrap = enters and wraps and (d[ax] > 0 and box.min[ax] or -box.max[ax]) >= 1 - a[ax]
         if not enters or wrap then
-          local cells, ccells, ports, odd = {}, {}, {}, {}
+          local into = (d[ax] > 0 and box.min[ax] or -box.max[ax]) < a[ax] - 2 * LEAN
+          local ports, odd, count = {}, {}, 0
           if not boxOnly then
-            for x = lo[1], hi[1] do
-              for y = lo[2], hi[2] do
-                for z = lo[3], hi[3] do
-                  if not (wrap and x >= 0 and x < R and y >= 0 and y < R and z >= 0 and z < R) then cells[#cells + 1] = { x, y, z } end
-                end
-              end
-            end
-            for x = clo[1], chi[1] do
-              for y = clo[2], chi[2] do
-                for z = clo[3], chi[3] do ccells[#ccells + 1] = { x, y, z } end
-              end
+            count = (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) * (hi[3] - lo[3] + 1)
+            if wrap then
+              -- less those of the cross it wraps
+              local own = 1
+              for i = 1, 3 do own = own * (math.min(hi[i], R - 1) - math.max(lo[i], 0) + 1) end
+              count = count - own
             end
             for _, c2 in ipairs(conns) do
               if c2.name ~= c.name then
@@ -166,27 +238,19 @@ local function buildPoses(g, macro, dedupe, wraps, first, boxOnly, charge)
               end
             end
           end
-          if charge then charge(5 + math.floor((#cells + #ccells) * 5 / 4)) end
+          if charge then charge(60 + 8 * #ports) end
           local sx, sy, sz = hi[1] - lo[1] + 1, hi[2] - lo[2] + 1, hi[3] - lo[3] + 1
+          -- top and outer faces, in cross cell units, bound the score before any cell is checked
+          local new = { conn = c.name, di = di, roll = roll, pos = p, rows = pose.rows, count = count, clo = clo, chi = chi, ports = ports, odd = odd, wrap = wrap or nil, into = into or nil,
+            span = { chi[1] - clo[1] + 1, chi[2] - clo[2] + 1, chi[3] - clo[3] + 1 }, lo = lo, hi = hi, tlo = tlo, thi = thi,
+            ftlo = ftlo, fthi = fthi, box = box, top = hi[2] / R, faces = 2 * (sx * sy + sy * sz + sx * sz) / (R * R) }
           -- dedupe: a roll or mirrored connection of a symmetric module repeats a pose, evaluate sees the same cells,
           -- box and ports (the dock stage keeps them, its zones turn with the rows)
-          local sig
-          if dedupe then
-            local parts, keys = { tostring(di) }, {}
-            for i = 1, 3 do
-              parts[#parts + 1] = string.format("%d %d %d %d %d %d %d %d", lo[i], hi[i], tlo[i], thi[i], ftlo[i], fthi[i],
-                math.floor(box.min[i] * 100 + 0.5), math.floor(box.max[i] * 100 + 0.5))
-            end
-            for _, pt in ipairs(ports) do keys[#keys + 1] = pt.node[1] .. "," .. pt.node[2] .. "," .. pt.node[3] .. "," .. pt.di end
-            table.sort(keys)
-            sig = table.concat(parts, "|") .. "#" .. table.concat(keys, ";")
-          end
-          if not (sig and seen[sig]) then
-            if sig then seen[sig] = true end
-            -- top and outer faces, in cross cell units, bound the score before any cell is checked
-            list[#list + 1] = { conn = c.name, di = di, roll = roll, pos = p, rows = pose.rows, cells = cells, ccells = ccells, ports = ports, odd = odd, wrap = wrap or nil,
-              span = { chi[1] - clo[1] + 1, chi[2] - clo[2] + 1, chi[3] - clo[3] + 1 }, lo = lo, hi = hi, tlo = tlo, thi = thi,
-              ftlo = ftlo, fthi = fthi, box = box, top = hi[2] / R, faces = 2 * (sx * sy + sy * sz + sx * sz) / (R * R) }
+          local twin = false
+          for i = 1, dedupe and #seen[di] or 0 do twin = twin or sameCells(seen[di][i], new) end
+          if not twin then
+            seen[di][#seen[di] + 1] = new
+            list[#list + 1] = new
             if first then return list end
           end
         end
@@ -199,21 +263,21 @@ end
 local function key(g, x, y, z) return (y * g.sz + z) * g.sx + x end
 local function fkey(g, x, y, z) return (y * g.fz + z) * g.fx + x end
 
--- Per floor, the lowest x and z changed in sum s (1 occupancy, 2 crosses, 3 lean) on floors y0..y1 since the sums
--- were rebuilt.
-local function markDirty(g, s, x, y0, z, y1)
+-- Per floor, the cells x..x1, z..z1 (a cell by itself without) changed in sum s (1 occupancy, 2 crosses, 3 lean) on floors y0..y1
+-- since the sums were rebuilt, as one rectangle.
+local function markDirty(g, s, x, y0, z, y1, x1, z1)
   local D = g.dirty[s]
   if not D then
     D = {}
     g.dirty[s] = D
   end
-  x, z = math.max(0, x), math.max(0, z)
+  x, z, x1, z1 = math.max(0, x), math.max(0, z), math.min(g.fx - 1, x1 or x), math.min(g.fz - 1, z1 or z)
   for y = math.max(0, y0), y1 or y0 do
     local c = D[y]
     if not c then
-      D[y] = { x, z }
+      D[y] = { x, z, x1, z1 }
     else
-      c[1], c[2] = math.min(c[1], x), math.min(c[2], z)
+      c[1], c[2], c[3], c[4] = math.min(c[1], x), math.min(c[2], z), math.max(c[3], x1), math.max(c[4], z1)
     end
   end
 end
@@ -243,13 +307,69 @@ local function faceTaken(g, x, y, z, di)
   return false
 end
 
--- Cells lo..hi take no new cross, keys in own aside.
+-- The step by which a new cross may enter a cell: 0 any, 1..6 with its back to that face alone (a free connection meets it there),
+-- -1 none. Kept in g.cells until something changes beside the cell.
+local function cellOf(g, x, y, z, k)
+  local c = g.cells[k]
+  if c then return c end
+  c = -1
+  if not (g.occ[k] or g.touched[k]) then
+    c = 0
+    local own, crosses, portAt, sx, sz = g.portAt[k], g.crosses, g.portAt, g.sx, g.sz
+    for di = 1, 6 do
+      -- as faceTaken reads a cell without a cross
+      local d, op = DIRS[di], OPPOSITE[di]
+      local mx, my, mz, taken = x + d[1], y + d[2], z + d[3], false
+      if mx >= 0 and mx < sx and mz >= 0 and mz < sz and my >= 0 then
+        local m = (my * sz + mz) * sx + mx
+        local Y, list = crosses[m], portAt[m]
+        taken = Y and not Y.arms[op]
+        for i = 1, list and not taken and #list or 0 do taken = taken or list[i].di == di and not list[i].used end
+      end
+      for i = 1, own and not taken and #own or 0 do taken = taken or own[i].di == op and not own[i].used end
+      if taken then
+        if c ~= 0 then c = -1 break end
+        c = di
+      end
+    end
+  end
+  g.cells[k] = c
+  return c
+end
+
+-- The cell one step from node n may read otherwise now: nothing known of it any more; without a step n itself.
+local function stale(g, n, di)
+  local d = DIRS[di] or DIRS[0]
+  local x, y, z = n[1] + d[1], n[2] + d[2], n[3] + d[3]
+  if x >= 0 and x < g.sx and z >= 0 and z < g.sz and y >= 0 then g.cells[key(g, x, y, z)] = nil end
+end
+
+-- The nodes lo..hi may read otherwise to a pose that reaches them.
+local function changed(g, lo, hi)
+  local C = g.changes
+  C.n = C.n + 1
+  C[C.n] = { lo, hi }
+end
+
+-- Something hangs on arm di of cross X from now on, or on a port.
+local function takeArm(g, X, di)
+  X.arms[di] = true
+  stale(g, X.node, di)
+end
+local function takePort(g, port)
+  port.used = true
+  stale(g, port.node, 0)
+end
+
+-- Cells lo..hi take no new cross, keys in own aside; how many bodies say so.
 local function markTouched(g, lo, hi, own)
-  for x = math.max(0, lo[1]), math.min(g.sx - 1, hi[1]) do
+  local touched, cells, sx, z0, z1 = g.touched, g.cells, g.sx, math.max(0, lo[3]), math.min(g.sz - 1, hi[3])
+  for x = math.max(0, lo[1]), math.min(sx - 1, hi[1]) do
     for y = math.max(0, lo[2]), hi[2] do
-      for z = math.max(0, lo[3]), math.min(g.sz - 1, hi[3]) do
-        local k = key(g, x, y, z)
-        if not own[k] then g.touched[k] = true end
+      local k = key(g, x, y, z0)
+      for _ = z0, z1 do
+        if not own[k] then touched[k], cells[k] = (touched[k] or 0) + 1, -1 end
+        k = k + sx
       end
     end
   end
@@ -270,6 +390,60 @@ local function markLean(g, t0, t1, c0, c1, M)
       end
     end
   end
+end
+
+-- Standing body or zone M in the occupancy cells lo..hi: the first in a cell claims it, the others lean into it. The cells.
+local function claimCells(g, lo, hi, M)
+  local focc, fx, x0, x1, y0, z0, z1 = g.focc, g.fx, math.max(0, lo[1]), math.min(g.fx - 1, hi[1]), math.max(0, lo[2]), math.max(0, lo[3]), math.min(g.fz - 1, hi[3])
+  if x0 > x1 or z0 > z1 or y0 > hi[2] then return 0 end
+  for x = x0, x1 do
+    for y = y0, hi[2] do
+      local k = fkey(g, x, y, z0)
+      for _ = z0, z1 do
+        local o = focc[k]
+        if not o then
+          focc[k] = M
+        elseif o ~= M then
+          g.lean[k] = g.lean[k] or {}
+          table.insert(g.lean[k], M)
+          markDirty(g, 3, x, y, math.floor(k / fx) % g.fz)
+        end
+        k = k + fx
+      end
+    end
+  end
+  markDirty(g, 1, x0, y0, z0, hi[2], x1, z1)
+  return (x1 - x0 + 1) * (hi[2] - y0 + 1) * (z1 - z0 + 1)
+end
+
+-- Zone cells lo..hi of standing module M on the floors y0..y1: claimed, or without M only closed to new crosses. The cells.
+local function claimLane(g, lo, hi, M, y0, y1)
+  lo, hi = { lo[1], math.max(lo[2], y0), lo[3] }, { hi[1], math.min(hi[2], y1), hi[3] }
+  if not M then
+    markTouched(g, lo, hi, NONE)
+    return 0
+  end
+  local occ, sx, R, z0, z1 = g.occ, g.sx, g.R, math.max(0, lo[3]), math.min(g.sz - 1, hi[3])
+  for x = math.max(0, lo[1]), math.min(sx - 1, hi[1]) do
+    for y = math.max(0, lo[2]), hi[2] do
+      local k = key(g, x, y, z0)
+      for _ = z0, z1 do
+        if not occ[k] then occ[k] = M end
+        k = k + sx
+      end
+    end
+  end
+  return claimCells(g, { R * lo[1], R * lo[2], R * lo[3] }, { R * hi[1] + R - 1, R * hi[2] + R - 1, R * hi[3] + R - 1 }, M)
+end
+
+-- The standing zones (g.lanes) reach the floors g.laneTop at first: higher as the layout rises, the search looks at no floor three
+-- modules over its top.
+local function raiseLanes(g)
+  local top = math.max(g.top, g.free) + 4 * g.tallest + 4
+  if not g.lanes or top <= g.laneTop then return end
+  top = top + 2 * g.tallest
+  for _, L in ipairs(g.lanes) do claimLane(g, L.lo, L.hi, L.M, g.laneTop + 1, top) end
+  g.laneTop = top
 end
 
 ---@async
@@ -331,125 +505,244 @@ end
 
 local function addCross(g, node, parent)
   local k = key(g, node[1], node[2], node[3])
-  local X = { node = node, key = k, arms = {}, parent = parent, modules = 0, seq = parentSeq(parent) }
-  g.crosses[k] = X
+  local X = { node = node, key = k, slot = k, arms = {}, parent = parent, modules = 0, seq = parentSeq(parent) }
+  g.crosses[k], g.crossN = X, g.crossN + 1
   g.occ[k] = X
+  for di = 0, 6 do stale(g, node, di) end
   local R = g.R
   for x = R * node[1], R * node[1] + R - 1 do
     for y = R * node[2], R * node[2] + R - 1 do
       for z = R * node[3], R * node[3] + R - 1 do g.focc[fkey(g, x, y, z)] = X end
     end
   end
-  markDirty(g, 1, R * node[1], R * node[2], R * node[3], R * node[2] + R - 1)
-  markDirty(g, 2, R * node[1], R * node[2], R * node[3], R * node[2] + R - 1)
+  for s = 1, 2 do markDirty(g, s, R * node[1], R * node[2], R * node[3], R * node[2] + R - 1, R * node[1] + R - 1, R * node[3] + R - 1) end
   if node[2] > g.top then g.top = node[2] end
   return X
 end
 
--- Steps to the tree from every free cell within reach: crosses (through a free arm) and free ports are the sources.
----@async
-local function distances(g, ylo, yhi, seq)
-  local dist, from, queue, head = {}, {}, {}, 1
-  yhi = math.min(yhi, g.lid - 1)
-  local function push(x, y, z, d, ref)
-    if y < ylo or y > yhi or not free(g, x, y, z) then return end
-    local k = key(g, x, y, z)
-    if dist[k] or g.touched[k] then return end
-    -- no arm but the one to its parent may meet another free connection
-    local back = OPPOSITE[ref.kind == "port" and ref.port.di or ref.di]
-    for di = 1, 6 do
-      if di ~= back and faceTaken(g, x, y, z, di) then return end
-    end
-    dist[k], from[k] = d, ref
-    queue[#queue + 1] = { x, y, z, d }
+-- The crosses in one order as long as none joins them.
+local function crossList(g)
+  if g.listN ~= g.crossN then
+    local list = {}
+    for _, X in pairs(g.crosses) do list[#list + 1] = X end
+    g.list, g.listN = list, g.crossN
   end
-  for _, X in pairs(g.crosses) do
-    local n = X.node
-    if n[2] >= ylo - 1 and n[2] <= yhi + 1 and (X.seq or 0) <= seq then
-      for di, d in ipairs(DIRS) do
-        if not X.arms[di] then push(n[1] + d[1], n[2] + d[2], n[3] + d[3], 1, { kind = "cross", cross = X, di = di }) end
+  return g.list
+end
+
+-- The free cells a new cross may take, by their steps to the tree: a flood from the free arms and ports of items up to seq on the
+-- floors ylo..yhi, a step deeper on demand (deepen). F.k, x, y, z: the cells in turn, those d steps away from F.first[d] up to before
+-- F.first[d + 1]; F.from: the step to a cell from the one before, F.on: the cross or the port it hangs on, false past the first.
+-- One g has one flood, the next takes its tables.
+---@async
+local function flood(g, ylo, yhi, seq)
+  local F = g.flood
+  if not F then
+    F = { k = {}, x = {}, y = {}, z = {}, from = {}, on = {}, seen = {}, stamp = 0 }
+    g.flood = F
+  end
+  F.stamp, F.first, F.reach, F.lo, F.hi = F.stamp + 1, { 1 }, 1, math.max(0, ylo), math.min(yhi, g.lid - 1)
+  local ks, xs, ys, zs, from, on, seen, stamp = F.k, F.x, F.y, F.z, F.from, F.on, F.seen, F.stamp
+  local cells, list, lo, hi, sx, sz, n, sources = g.cells, crossList(g), F.lo, F.hi, g.sx, g.sz, 0, 0
+  local occ, touched = g.occ, g.touched
+  for i = 1, #list do
+    local X = list[i]
+    local at = X.node
+    if not X.shut and at[2] >= lo - 1 and at[2] <= hi + 1 and (X.seq or 0) <= seq then
+      local arms, shut = X.arms, true
+      for di = 1, 6 do
+        if not arms[di] then
+          local d = DIRS[di]
+          local x, y, z = at[1] + d[1], at[2] + d[2], at[3] + d[3]
+          if x >= 0 and x < sx and z >= 0 and z < sz and y >= 0 then
+            local k = (y * sz + z) * sx + x
+            local c = cells[k] or cellOf(g, x, y, z, k)
+            shut = shut and c == -1 and (occ[k] or touched[k])
+            if (c == 0 or c == OPPOSITE[di]) and y >= lo and y <= hi and seen[k] ~= stamp then
+              n = n + 1
+              seen[k], from[k], on[k], ks[n], xs[n], ys[n], zs[n] = stamp, di, X, k, x, y, z
+            end
+          end
+        end
       end
+      -- no cell beside a free arm is ever free again
+      X.shut, sources = shut and true or false, sources + 6
     end
   end
   for _, M in ipairs(g.modules) do
     if (M.seq or 0) <= seq then
       for _, pt in ipairs(M.ports) do
-        if not pt.used then push(pt.node[1], pt.node[2], pt.node[3], 1, { kind = "port", module = M, port = pt }) end
-      end
-    end
-  end
-  while queue[head] do
-    local q = queue[head]
-    head = head + 1
-    if q[4] < g.maxPath then
-      for di, d in ipairs(DIRS) do
-        local x, y, z = q[1] + d[1], q[2] + d[2], q[3] + d[3]
-        if y >= ylo and y <= yhi and free(g, x, y, z) and not dist[key(g, x, y, z)] then
-          push(x, y, z, q[4] + 1, { kind = "new", node = { q[1], q[2], q[3] }, di = di })
+        local x, y, z = pt.node[1], pt.node[2], pt.node[3]
+        if not pt.used and y >= lo and y <= hi then
+          local k = (y * sz + z) * sx + x
+          local c = cells[k] or cellOf(g, x, y, z, k)
+          sources = sources + 1
+          if (c == 0 or c == OPPOSITE[pt.di]) and seen[k] ~= stamp then
+            pt.module, n = M, n + 1
+            seen[k], from[k], on[k], ks[n], xs[n], ys[n], zs[n] = stamp, pt.di, pt, k, x, y, z
+          end
         end
       end
     end
-    work(g, 6, "distances")
   end
-  return dist, from
+  F.first[2] = n + 1
+  work(g, math.floor(sources / 4) + 4, "distances")
+  return F
 end
 
--- The cells of a new path from node back to the tree, nearest the node first.
-local function pathOf(g, from, node)
+---@async
+local function deepen(g, F, reach)
+  local ks, xs, ys, zs, from, on, seen, stamp, first = F.k, F.x, F.y, F.z, F.from, F.on, F.seen, F.stamp, F.first
+  local cells, lo, hi, sx, sz = g.cells, F.lo, F.hi, g.sx, g.sz
+  while F.reach < reach and first[F.reach] < first[F.reach + 1] do
+    local head, last = first[F.reach], first[F.reach + 1] - 1
+    local n = last
+    for i = head, last do
+      local px, py, pz = xs[i], ys[i], zs[i]
+      for di = 1, 6 do
+        local d = DIRS[di]
+        local x, y, z = px + d[1], py + d[2], pz + d[3]
+        if y >= lo and y <= hi and x >= 0 and x < sx and z >= 0 and z < sz then
+          local k = (y * sz + z) * sx + x
+          if seen[k] ~= stamp then
+            local c = cells[k] or cellOf(g, x, y, z, k)
+            if c == 0 or c == OPPOSITE[di] then
+              n = n + 1
+              seen[k], from[k], on[k], ks[n], xs[n], ys[n], zs[n] = stamp, di, false, k, x, y, z
+            end
+          end
+        end
+      end
+    end
+    F.reach = F.reach + 1
+    first[F.reach + 1] = n + 1
+    work(g, math.floor(3 * (last - head + 1) / 2), "distances")
+  end
+end
+
+-- The steps to the tree from every free cell of the floors ylo..yhi, by its key, and the flood they are from.
+---@async
+local function distances(g, ylo, yhi, seq)
+  local F, dist = flood(g, ylo, yhi, seq), {}
+  deepen(g, F, g.maxPath)
+  for d = 1, F.reach do
+    for i = F.first[d], F.first[d + 1] - 1 do dist[F.k[i]] = d end
+  end
+  work(g, 2 * F.first[F.reach + 1], "distances")
+  return dist, F
+end
+
+-- The cells of a new path of flood F from node back to the tree, nearest the node first.
+local function pathOf(g, F, node)
   local cells, n = {}, node
   while true do
     local k = key(g, n[1], n[2], n[3])
-    cells[#cells + 1] = { n, from[k] }
-    local ref = from[k]
-    if ref.kind ~= "new" then return cells end
-    n = ref.node
+    local di, on = F.from[k], F.on[k]
+    local d = DIRS[di]
+    cells[#cells + 1] = { n, on and on.arms and { kind = "cross", cross = on, di = di } or on and { kind = "port", module = on.module, port = on }
+    or { kind = "new", node = { n[1] - d[1], n[2] - d[2], n[3] - d[3] }, di = di } }
+    if on then return cells end
+    n = cells[#cells][2].node
   end
 end
 
 -- Running sums of occupancy cells per floor, so a box of them is counted in four lookups a floor. A floor's sum
 -- covers the cells below its index on both axes, so after a commit only the floors it touched are rebuilt, from
--- their own lowest changed cell (g.dirty) on. A floor without a table is empty.
+-- their own lowest changed cell (g.dirty) on: counted anew over the changed cells, past them the same is added to
+-- a row or a column. A floor without a table is empty.
 ---@async
 local function rebuildSums(g)
+  raiseLanes(g)
   local w, h = g.fx + 1, g.R * (g.top + g.tallest + 2)
   local fx, fz = g.fx, g.fz
   if not g.sums then
-    g.sums, g.csums, g.lsums, g.dirty = {}, {}, {}, {}
-    local plane = fx * fz
-    for k, o in pairs(g.focc) do
-      local y = math.floor(k / plane)
-      markDirty(g, 1, 0, y, 0)
-      if o.arms then markDirty(g, 2, 0, y, 0) end
+    g.sums, g.csums, g.lsums, g.dirty, g.highSums = {}, {}, {}, {}, { {}, {}, {} }
+    local plane, floor = fx * fz, math.floor
+    for s, t in ipairs({ { g.focc }, { g.focc, "arms" }, { g.lean } }) do
+      local D, field = {}, t[2]
+      g.dirty[s] = D
+      for k, o in pairs(t[1]) do
+        if not field or o[field] then
+          local y = floor(k / plane)
+          local z = floor((k - y * plane) / fx)
+          local x, c = k - y * plane - z * fx, D[y]
+          if not c then
+            D[y] = { x, z, x, z }
+          else
+            if x < c[1] then c[1] = x end
+            if z < c[2] then c[2] = z end
+            if x > c[3] then c[3] = x end
+            if z > c[4] then c[4] = z end
+          end
+        end
+      end
     end
-    for k in pairs(g.lean) do markDirty(g, 3, 0, math.floor(k / plane), 0) end
   end
-  local cells = 0
+  local cells, past, gain = 0, 0, {}
   -- T over the cells where src holds a value (with field, only one that has it)
   local sums = { { g.sums, g.focc }, { g.csums, g.focc, "arms" }, { g.lsums, g.lean } }
   for s, t in ipairs(sums) do
     local T, src, field = t[1], t[2], t[3]
+    -- a floor no box is asked for yet (boxSum) is counted when the layout comes near it
+    local high, near = g.highSums[s], {}
     for y, c in pairs(g.dirty[s] or NONE) do
-      local P, i0, k0 = T[y], c[1] + 1, c[2] + 1
+      local before = high[y]
+      if before then c = { math.min(c[1], before[1]), math.min(c[2], before[2]), math.max(c[3], before[3]), math.max(c[4], before[4]) } end
+      if y >= h then high[y] = c else near[y], high[y] = c, nil end
+    end
+    for y = g.sumH or 0, h - 1 do
+      if high[y] then near[y], high[y] = high[y], nil end
+    end
+    for y, c in pairs(near) do
+      local P, i0, k0, i1, k1, row = T[y], c[1] + 1, c[2] + 1, c[3] + 1, c[4] + 1, nil
+      cells, past = cells + (k1 - k0 + 1) * (i1 - i0 + 1), past + (P and (fz - k0 + 1) * (fx - i0 + 1) or w * (fz + 1))
       if not P then
-        P, i0, k0 = {}, 0, 0
-        T[y] = P
-      end
-      for k = k0, fz do
-        local at, up = k * w, (k - 1) * w
-        for i = i0, fx do
-          local v = 0
-          if i > 0 and k > 0 then
-            local o = src[(y * fz + k - 1) * fx + i - 1]
-            v = (o and (not field or o[field]) and 1 or 0) + P[at + i - 1] + P[up + i] - P[up + i - 1]
+        -- nothing before the rectangle, its own sums past it
+        P = {}
+        for i = 0, k0 * w - 1 do P[i] = 0 end
+        for k = k0, k1 do
+          local at, line = k * w, (y * fz + k - 1) * fx - 1
+          row = 0
+          for i = at, at + i0 - 1 do P[i] = 0 end
+          for i = i0, i1 do
+            local o = src[line + i]
+            if o and (not field or o[field]) then row = row + 1 end
+            P[at + i] = P[at + i - w] + row
           end
-          P[at + i] = v
+          row = P[at + i1]
+          for i = at + i1 + 1, at + fx do P[i] = row end
+        end
+        for i = (k1 + 1) * w, (fz + 1) * w - 1 do P[i] = P[i - w] end
+        T[y] = P
+      else
+        local more = 0
+        for k = k0, k1 do
+          local at, line = k * w, (y * fz + k - 1) * fx - 1
+          local up = at - w
+          local left = P[at + i0 - 1] - P[up + i0 - 1]
+          row = 0
+          for i = i0, i1 do
+            local o = src[line + i]
+            if o and (not field or o[field]) then row = row + 1 end
+            local v = P[up + i] + left + row
+            more = v - P[at + i]
+            gain[i], P[at + i] = more, v
+          end
+          for i = at + i1 + 1, more ~= 0 and at + fx or 0 do P[i] = P[i] + more end
+        end
+        -- the rows past the rectangle gain what its last one did
+        local any = false
+        for i = i0, i1 do any = any or gain[i] ~= 0 end
+        for k = k1 + 1, any and fz or 0 do
+          local at = k * w
+          for i = i0, i1 do P[at + i] = P[at + i] + gain[i] end
+          for i = at + i1 + 1, at + fx do P[i] = P[i] + more end
         end
       end
-      cells = cells + (fz - k0 + 1) * (fx - i0 + 1)
     end
   end
   g.sumH, g.dirty = h, {}
-  work(g, cells, "sums")
+  work(g, math.floor(cells / 3 + past / 30), "sums")
 end
 
 -- Occupied occupancy cells in the box x0..x1, y0..y1, z0..z1 (inside the footprint, y0 >= 0); sums: g.csums
@@ -511,19 +804,34 @@ end
 local function refuse(g, why)
   local W = g.why
   if W then W[why] = (W[why] or 0) + 1 end
-  g.whyTotal[why] = (g.whyTotal[why] or 0) + 1
+  g.whyTotal[why], g.refusal = (g.whyTotal[why] or 0) + 1, why
   return nil
 end
 
 -- The key of a place in grid metres, to 2 m; the offset keeps round coordinates off the edges.
 local function spotKey(x, y, z)
-  return math.floor(x / 2 + 0.29) .. "," .. math.floor(y / 2 + 0.29) .. "," .. math.floor(z / 2 + 0.29)
+  return ((math.floor(x / 2 + 0.29) + 65536) * 131072 + math.floor(y / 2 + 0.29) + 65536) * 131072 + math.floor(z / 2 + 0.29) + 65536
 end
 
--- A pose's cells are a box: free test and contacts (occupied or off-grid neighbours) from the running sums.
+-- g.spots: per place the modules and docks with a connection there that carries nothing the lattice knows of.
+local function addSpot(g, k, M)
+  local L = g.spots[k]
+  if L then L[#L + 1] = M else g.spots[k] = { M } end
+end
+
+-- Whether a pose at node stands in its partner, on or (nil) its own cross: the editor takes such a body from the snap partner alone.
+local function standsIn(g, node, pose, on)
+  if not on then return pose.into end
+  local b, x, y, z, m = pose.box, node[1] * g.u[1], node[2] * g.u[2], node[3] * g.u[3], 2 * LEAN
+  return meets(on, nil, b.min[1] + x + m, b.max[1] + x - m, b.min[2] + y + m, b.max[2] + y - m, b.min[3] + z + m, b.max[3] + z - m)
+end
+
+-- A pose's cells are a box: free test and contacts (occupied or off-grid neighbours) from the running sums. The score, its part
+-- without the new crosses and the distance to the centre, that distance; nil and whether that stays so: a layout only gains bodies.
+-- apart: the pose's own cells are free, the path is the caller's to test.
 ---@async
-local function evaluate(g, node, pose, cost, path, on)
-  work(g, 10, "evaluate")
+local function evaluate(g, node, pose, cost, path, on, apart)
+  work(g, apart and 15 or 10, "evaluate")
   local R = g.R
   local x0, x1 = R * node[1] + pose.lo[1], R * node[1] + pose.hi[1]
   local y0, y1 = R * node[2] + pose.lo[2], R * node[2] + pose.hi[2]
@@ -531,7 +839,7 @@ local function evaluate(g, node, pose, cost, path, on)
   local nx, nz = g.fx, g.fz
   if x0 < 0 or z0 < 0 or y0 < 0 or x1 >= nx or z1 >= nz then return refuse(g, "off the block") end
   if y1 >= R * g.lid then return refuse(g, "over the lid") end
-  local taken = boxSum(g, x0, x1, y0, y1, z0, z1)
+  local taken = apart and 0 or boxSum(g, x0, x1, y0, y1, z0, z1)
   if pose.wrap and taken > 0 then
     -- the cross it wraps holds its own cells
     local b = { R * node[1], R * node[2], R * node[3] }
@@ -565,9 +873,9 @@ local function evaluate(g, node, pose, cost, path, on)
           for z = lz0, lz1 do
             if x < x0 or x > x1 or y < y0 or y > y1 or z < z0 or z > z1 then
               local k = fkey(g, x, y, z)
-              if leaning and meets(g.focc[k], on, bx0, bx1, by0, by1, bz0, bz1) then return refuse(g, "boxes meet") end
+              if leaning and meets(g.focc[k], on, bx0, bx1, by0, by1, bz0, bz1) then return refuse(g, "boxes meet"), true end
               for _, M in ipairs(shared and g.lean[k] or NONE) do
-                if meets(M, on, bx0, bx1, by0, by1, bz0, bz1) then return refuse(g, "boxes meet") end
+                if meets(M, on, bx0, bx1, by0, by1, bz0, bz1) then return refuse(g, "boxes meet"), true end
               end
             end
           end
@@ -581,7 +889,7 @@ local function evaluate(g, node, pose, cost, path, on)
             local L = g.lean[fkey(g, x, y, z)]
             if L then
               for _, M in ipairs(L) do
-                if meets(M, on, bx0, bx1, by0, by1, bz0, bz1) then return refuse(g, "boxes meet") end
+                if meets(M, on, bx0, bx1, by0, by1, bz0, bz1) then return refuse(g, "boxes meet"), true end
               end
             end
           end
@@ -594,7 +902,7 @@ local function evaluate(g, node, pose, cost, path, on)
     if crossAt(g, node[1], node[2], node[3]) and inBox(node[1], node[2], node[3], tx0, tx1, ty0, ty1, tz0, tz1) then
       crosses = crosses - 1
     end
-    if crosses > 0 then return refuse(g, "a cross in the box") end
+    if crosses > 0 then return refuse(g, "a cross in the box"), true end
   end
   -- a cross or another free connection on one of its other connections closes a loop the editor refuses in
   -- some rolls
@@ -623,16 +931,17 @@ local function evaluate(g, node, pose, cost, path, on)
     for _, Z in ipairs(zones) do
       if bx0 < Z.max[1] and bx1 > Z.min[1] and by0 < Z.max[2] and by1 > Z.min[2] and bz0 < Z.max[3] and bz1 > Z.min[3] then
         g.laneRefused = g.laneRefused + 1
-        return refuse(g, "an approach zone")
+        return refuse(g, "an approach zone"), true
       end
     end
   end
-  -- the editor takes a body inside its partner's from the snap partner alone: no other module's connection at one of its own
-  if on and pose.odd[1] then
-    local b, x, y, z, m = pose.box, node[1] * g.u[1], node[2] * g.u[2], node[3] * g.u[3], 2 * LEAN
-    if meets(on, nil, b.min[1] + x + m, b.max[1] + x - m, b.min[2] + y + m, b.max[2] + y - m, b.min[3] + z + m, b.max[3] + z - m) then
-      for _, q in ipairs(pose.odd) do
-        if (g.spots[spotKey(x + q[1], y + q[2], z + q[3])] or on) ~= on then return refuse(g, "a second snap partner") end
+  -- a body standing in its partner: no other module's connection at one of its own, the editor may take that one for the snap partner. Both
+  -- ways: of two such the bill may build the one placed later first
+  if pose.odd[1] then
+    local inside = standsIn(g, node, pose, on)
+    for _, q in ipairs((inside or g.inside) and pose.odd or NONE) do
+      for _, M in ipairs(g.spots[spotKey(node[1] * g.u[1] + q[1], node[2] * g.u[2] + q[2], node[3] * g.u[3] + q[3])] or NONE) do
+        if M ~= on and (inside or M.inside) then return refuse(g, "a second snap partner"), true end
       end
     end
   end
@@ -640,7 +949,7 @@ local function evaluate(g, node, pose, cost, path, on)
   if grid.rowLean then
     local b, x, y, z, m = pose.box, node[1] * g.u[1], node[2] * g.u[2], node[3] * g.u[3], 2 * LEAN
     if leansOut(g, b, x, y, z, m) and meetsRow(g, on, b.min[1] + x + m, b.max[1] + x - m, b.min[2] + y + m, b.max[2] + y - m, b.min[3] + z + m, b.max[3] + z - m) then
-      return refuse(g, "boxes meet")
+      return refuse(g, "boxes meet"), true
     end
   end
   local sx, sy, sz = x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1
@@ -652,7 +961,8 @@ local function evaluate(g, node, pose, cost, path, on)
   contacts = contacts + (y0 == 0 and sx * sz or boxSum(g, x0, x1, y0 - 1, y0 - 1, z0, z1))
   -- in cross cell units, as at R = 1
   local cx, cz = (x0 + x1 - nx + 1) / (2 * R), (z0 + z1 - nz + 1) / (2 * R)
-  return levelCost(g, y0) + topCost(g, y1 / R) + cost * W_COST - contacts / (R * R) * W_CONTACT + math.sqrt(cx * cx + cz * cz) * W_CENTRE
+  local level, contact, off = levelCost(g, y0) + topCost(g, y1 / R), contacts / (R * R) * W_CONTACT, math.sqrt(cx * cx + cz * cz) * W_CENTRE
+  return level + cost * W_COST - contact + off, level - contact, off
 end
 
 -- A path (pathOf) joins the tree from the tree outward, each new cross on its parent; the last cross. bare: like the spine's,
@@ -663,21 +973,29 @@ local function layPath(g, path, bare)
     local n, ref = path[i][1], path[i][2]
     local parent
     if ref.kind == "cross" then
-      ref.cross.arms[ref.di] = true
+      takeArm(g, ref.cross, ref.di)
       parent = { kind = "cross", cross = ref.cross, di = ref.di }
     elseif ref.kind == "port" then
-      ref.port.used = true
+      takePort(g, ref.port)
       parent = { kind = "port", module = ref.module, port = ref.port }
     else
       local P = g.crosses[key(g, ref.node[1], ref.node[2], ref.node[3])]
-      P.arms[ref.di] = true
+      takeArm(g, P, ref.di)
       parent = { kind = "cross", cross = P, di = ref.di }
     end
     X = addCross(g, n, parent)
-    if parent.kind == "cross" then X.arms[OPPOSITE[parent.di]] = true end
+    if parent.kind == "cross" then takeArm(g, X, OPPOSITE[parent.di]) end
     X.spine = bare
   end
   g.newCrosses = g.newCrosses + #path
+  -- the path and what it hangs on
+  local last = path[#path][2]
+  local at = (last.cross or last.port).node
+  local lo, hi = { at[1], at[2], at[3] }, { at[1], at[2], at[3] }
+  for _, step in ipairs(path) do
+    for i = 1, 3 do lo[i], hi[i] = math.min(lo[i], step[1][i]), math.max(hi[i], step[1][i]) end
+  end
+  changed(g, lo, hi)
   return X
 end
 
@@ -685,14 +1003,16 @@ end
 local function commit(g, rec, best)
   local node, pose, R = best.node, best.pose, g.R
   g.commits = g.commits + 1
+  cellsOf(pose, R)
   local f = { R * node[1], R * node[2], R * node[3] }
   for _, off in ipairs(pose.cells) do
     g.focc[fkey(g, f[1] + off[1], f[2] + off[2], f[3] + off[3])] = rec
   end
-  markDirty(g, 1, f[1] + pose.lo[1], f[2] + pose.lo[2], f[3] + pose.lo[3], f[2] + pose.hi[2])
+  markDirty(g, 1, f[1] + pose.lo[1], f[2] + pose.lo[2], f[3] + pose.lo[3], f[2] + pose.hi[2], f[1] + pose.hi[1], f[3] + pose.hi[3])
   for _, off in ipairs(pose.ccells) do
     local x, y, z = node[1] + off[1], node[2] + off[2], node[3] + off[3]
-    g.occ[key(g, x, y, z)] = g.occ[key(g, x, y, z)] or rec
+    local k = key(g, x, y, z)
+    g.occ[k], g.cells[k] = g.occ[k] or rec, -1
     if y > g.top then g.top = y end
   end
   local own = {}
@@ -703,6 +1023,7 @@ local function commit(g, rec, best)
   local t0 = { node[1] + pose.tlo[1], node[2] + pose.tlo[2], node[3] + pose.tlo[3] }
   local t1 = { node[1] + pose.thi[1], node[2] + pose.thi[2], node[3] + pose.thi[3] }
   markTouched(g, t0, t1, own)
+  rec.own, rec.t0, rec.t1 = own, t0, t1
   markLean(g, { f[1] + pose.ftlo[1], f[2] + pose.ftlo[2], f[3] + pose.ftlo[3] }, { f[1] + pose.fthi[1], f[2] + pose.fthi[2], f[3] + pose.fthi[3] },
     { f[1] + pose.lo[1], f[2] + pose.lo[2], f[3] + pose.lo[3] }, { f[1] + pose.hi[1], f[2] + pose.hi[2], f[3] + pose.hi[3] }, rec)
   if pose.wrap then
@@ -713,7 +1034,7 @@ local function commit(g, rec, best)
   end
   local attach
   if best.kind == "port" then
-    best.port.used = true
+    takePort(g, best.port)
     attach = { kind = "port", module = best.module, port = best.port }
   else
     local X = best.cross
@@ -723,11 +1044,16 @@ local function commit(g, rec, best)
     elseif best.kind == "new" then
       X = layPath(g, best.path)
     end
-    X.arms[best.di] = true
+    takeArm(g, X, best.di)
     X.modules = X.modules + 1
     attach = { kind = "cross", cross = X, di = best.di }
   end
   rec.attach, rec.pose, rec.node = attach, pose, node
+  if pose.reach then
+    local lo, hi, d = pose.reach[1], pose.reach[2], DIRS[pose.di]
+    changed(g, { node[1] + math.min(lo[1], d[1]), node[2] + math.min(lo[2], d[2]), node[3] + math.min(lo[3], d[3]) },
+      { node[1] + math.max(hi[1], d[1]), node[2] + math.max(hi[2], d[2]), node[3] + math.max(hi[3], d[3]) })
+  end
   rec.seq = math.max(rec.item.seq or 0, parentSeq(attach))
   local u = g.u
   rec.box = { min = { pose.box.min[1] + node[1] * u[1], pose.box.min[2] + node[2] * u[2], pose.box.min[3] + node[3] * u[3] },
@@ -740,24 +1066,60 @@ local function commit(g, rec, best)
     local n = { node[1] + pt.node[1], node[2] + pt.node[2], node[3] + pt.node[3] }
     local inside = n[1] >= 0 and n[1] < g.sx and n[3] >= 0 and n[3] < g.sz and n[2] >= 0
     local list = inside and rec.ports or rec.outPorts
-    local port = { name = pt.name, node = n, di = pt.di }
+    local port = best.ports and best.ports[pt.name] or { name = pt.name, node = n, di = pt.di }
     list[#list + 1] = port
     if inside then
       local k = key(g, n[1], n[2], n[3])
       g.portAt[k] = g.portAt[k] or {}
       table.insert(g.portAt[k], port)
+      stale(g, n, 0)
+      stale(g, n, OPPOSITE[pt.di])
     end
   end
-  for _, q in ipairs(pose.odd) do g.spots[spotKey(node[1] * u[1] + q[1], node[2] * u[2] + q[2], node[3] * u[3] + q[3])] = rec end
+  rec.inside = standsIn(g, node, pose, attach.kind == "port" and attach.module or nil) or nil
+  g.inside = g.inside or rec.inside
+  for _, q in ipairs(pose.odd) do addSpot(g, spotKey(node[1] * u[1] + q[1], node[2] * u[2] + q[2], node[3] * u[3] + q[3]), rec) end
   g.modules[#g.modules + 1] = rec
   phase("sums")
   rebuildSums(g)
+end
+
+-- Whether the arm or port the last climb of keepsAccess began at still leads straight up, the column clear of the placement.
+---@async
+local function climbsAgain(g, best, seq)
+  local W = g.climb
+  local X, pt = W and W[5], W and W[6]
+  if not W or X and X.arms[OPPOSITE[W[4]]] or pt and pt.used or seq and ((X or W[7]).seq or 0) > seq then return false end
+  local x, y, z, back, top = W[1], W[2], W[3], W[4], g.top
+  local pose, n = best.pose, best.node
+  if pose.reach then
+    local lo, hi = pose.reach[1], pose.reach[2]
+    if x >= n[1] + lo[1] - 1 and x <= n[1] + hi[1] + 1 and z >= n[3] + lo[3] - 1 and z <= n[3] + hi[3] + 1 then return false end
+    top = math.max(top, n[2] + hi[2])
+  elseif pose.count then
+    return false
+  end
+  for _, step in ipairs(best.path or NONE) do
+    local p = step[1]
+    if math.abs(p[1] - x) <= 1 and math.abs(p[3] - z) <= 1 then return false end
+    top = math.max(top, p[2])
+  end
+  if best.kind == "root" and math.abs(n[1] - x) <= 1 and math.abs(n[3] - z) <= 1 then return false end
+  work(g, 4 * (top - y + 2), "access")
+  for h = y, top + 1 do
+    local c = cellOf(g, x, h, z, key(g, x, h, z))
+    if c ~= 0 and c ~= back then return false end
+    back = 4
+  end
+  g.climbs = g.climbs + 1
+  return true
 end
 
 -- After this placement, can the tree still reach the free space above everything? A placement that closes
 -- the last way up leaves every later module without a place. seq: only the tree an item at that bill position may hang on.
 ---@async
 local function keepsAccess(g, best, seq)
+  if climbsAgain(g, best, seq) then return true end
   local node, pose = best.node, best.pose
   local taken, top, nx, nz = {}, g.top, g.sx, g.sz
   local crossNodes = {}
@@ -772,6 +1134,7 @@ local function keepsAccess(g, best, seq)
     for di = 1, 6 do arms[di] = not used[di] end
     armsFree[key(g, n[1], n[2], n[3])] = arms
   end
+  if pose.count then cellsOf(pose, g.R) end
   for _, off in ipairs(pose.ccells) do take(node[1] + off[1], node[2] + off[2], node[3] + off[3]) end
   if best.kind == "root" then
     take(node[1], node[2], node[3])
@@ -841,12 +1204,12 @@ local function keepsAccess(g, best, seq)
     return false
   end
   local sources = {}
-  local function source(x, y, z, back) sources[#sources + 1] = { x, y, z, back } end
+  local function source(x, y, z, back, X, pt, M) sources[#sources + 1] = { x, y, z, back, X, pt, M } end
   for _, X in pairs(g.crosses) do
     local n = X.node
     for di = 1, (not seq or (X.seq or 0) <= seq) and 6 or 0 do
       local d = DIRS[di]
-      if not X.arms[di] then source(n[1] + d[1], n[2] + d[2], n[3] + d[3], OPPOSITE[di]) end
+      if not X.arms[di] then source(n[1] + d[1], n[2] + d[2], n[3] + d[3], OPPOSITE[di], X) end
     end
   end
   for _, n in ipairs(crossNodes) do
@@ -854,7 +1217,7 @@ local function keepsAccess(g, best, seq)
   end
   for _, M in ipairs(g.modules) do
     for _, pt in ipairs((not seq or (M.seq or 0) <= seq) and M.ports or NONE) do
-      if not pt.used then source(pt.node[1], pt.node[2], pt.node[3], OPPOSITE[pt.di]) end
+      if not pt.used then source(pt.node[1], pt.node[2], pt.node[3], OPPOSITE[pt.di], nil, pt, M) end
     end
   end
   for _, pt in ipairs(pose.ports) do
@@ -867,7 +1230,7 @@ local function keepsAccess(g, best, seq)
     while true do
       local k = enter(x, y, z, back)
       if k == "above" then
-        g.climbs = g.climbs + 1
+        g.climbs, g.climb = g.climbs + 1, (s[5] or s[6]) and s or g.climb
         return true
       end
       if not k then break end
@@ -889,195 +1252,376 @@ local function keepsAccess(g, best, seq)
   return false
 end
 
--- The best place for one module: on a free cross arm, on a free port of a placed module, or on a new cross
--- a short path away; lowest attach level first, then lowest top, fewest new crosses, most contact, nearest the
--- footprint centre.
----@async
-local function place(g, rec, wide)
-  phase("setup")
-  if not rec.byDi then
-    rec.byDi, rec.bound, rec.minTop, rec.minLo, rec.banned, rec.union = { {}, {}, {}, {}, {}, {} }, math.huge, math.huge, math.huge, {}, {}
-    for _, pose in ipairs(rec.poses) do
-      table.insert(rec.byDi[pose.di], pose)
-      rec.minTop = math.min(rec.minTop, pose.top)
-      rec.minLo = math.min(rec.minLo, pose.lo[2])
-      rec.bound = math.min(rec.bound, -pose.faces * W_CONTACT)
-      -- per arm direction: the box all its poses lie in, the fewest cells one needs, whether each covers the first
-      -- occupancy cell past the arm on the cross's centre line (f)
-      local d, R = DIRS[pose.di], g.R
-      local f, covers = {}, true
-      for i = 1, 3 do
-        f[i] = d[i] > 0 and R or d[i] < 0 and -1 or math.floor((R - 1) / 2)
-        covers = covers and pose.lo[i] <= f[i] and f[i] <= pose.hi[i]
+-- *** the memory of the arms ***
+-- What a macro finds on an arm of a node stays true until the layout changes within the reach of its poses there (g.changes): the pose
+-- that scores best, or a score none is under. A pose refused for good leaves the arm's list, an arm without any is dead (false).
+local byArm, place
+do
+  -- A pose list by arm, the lowest level and top first: per arm the reach of its poses, their most faces, the occupancy cells past the arm all of
+  -- them cover (nil: they share none); over all the most faces, the least top and bottom.
+  function byArm(g, list)
+    local K = list.byArm
+    if K and K.contact == W_CONTACT then return K end
+    local R, u = g.R, g.u
+    K = { contact = W_CONTACT, faces = 0, top = math.huge, lo = math.huge }
+    for i, pose in ipairs(list) do
+      pose.i, pose.level = i, math.floor(pose.lo[2] / R)
+      -- the cross cells it touches: claimed, leaned into, its connections'
+      local lo, hi = { 0, 0, 0 }, { 0, 0, 0 }
+      local function take(k, a, b) lo[k], hi[k] = math.min(lo[k], a, b), math.max(hi[k], a, b) end
+      for k = 1, 3 do
+        take(k, math.floor(math.min(pose.lo[k], pose.ftlo[k]) / R), math.floor(math.max(pose.hi[k], pose.fthi[k]) / R))
+        take(k, pose.tlo[k], pose.thi[k])
+        for _, pt in ipairs(pose.ports) do take(k, pt.node[k], pt.node[k] - DIRS[pt.di][k]) end
+        for _, q in ipairs(pose.odd) do take(k, math.floor(q[k] / u[k] + 0.49), math.floor(q[k] / u[k] + 0.51)) end
       end
-      local U = rec.union[pose.di]
-      if not U then
-        U = { lo = { pose.lo[1], pose.lo[2], pose.lo[3] }, hi = { pose.hi[1], pose.hi[2], pose.hi[3] }, vmin = #pose.cells, facing = covers, f = f }
-        rec.union[pose.di] = U
+      pose.reach = { lo, hi }
+      local A = K[pose.di]
+      if not A then
+        A = { faces = 0, lo = { 0, 0, 0 }, hi = { 0, 0, 0 } }
+        K[pose.di] = A
+        A.core = { { -math.huge, -math.huge, -math.huge }, { math.huge, math.huge, math.huge } }
       end
-      for i = 1, 3 do U.lo[i], U.hi[i] = math.min(U.lo[i], pose.lo[i]), math.max(U.hi[i], pose.hi[i]) end
-      if #pose.cells < U.vmin then U.vmin = #pose.cells end
-      U.facing = U.facing and covers
+      for k = 1, 3 do
+        local d, c0, c1 = DIRS[pose.di][k], A.core[1], A.core[2]
+        -- from the first cell past the arm on: a body may reach back into the cross it wraps
+        c0[k], c1[k] = math.max(c0[k], d > 0 and R or pose.lo[k]), math.min(c1[k], d < 0 and -1 or pose.hi[k])
+      end
+      A[#A + 1] = pose
+      A.faces = math.max(A.faces, pose.faces)
+      for k = 1, 3 do
+        -- and those its contacts are counted in
+        A.lo[k] = math.min(A.lo[k], lo[k], math.floor((pose.lo[k] - 1) / R))
+        A.hi[k] = math.max(A.hi[k], hi[k], math.floor((pose.hi[k] + 1) / R))
+      end
+      K.faces, K.top, K.lo = math.max(K.faces, pose.faces), math.min(K.top, pose.top), math.min(K.lo, pose.lo[2])
     end
+    for di = 1, 6 do
+      if K[di] then
+        local c0, c1 = K[di].core[1], K[di].core[2]
+        if c0[1] > c1[1] or c0[2] > c1[2] or c0[3] > c1[3] then K[di].core = nil end
+        table.sort(K[di], function(a, b)
+          if a.level ~= b.level then return a.level < b.level end
+          if a.top ~= b.top then return a.top < b.top end
+          return a.i < b.i
+        end)
+      end
+    end
+    list.byArm = K
+    return K
   end
-  local best
-  local banned = rec.banned
-  local seq = rec.seqLimit or rec.item.seq or math.huge
-  -- cells are only ever taken and the block never grows, so a pose refused by those two tests at a node stays
-  -- refused for the pack, and an arm whose every pose is refused so is dead for the shape: both are remembered
-  local dead = g.dead[rec.poses]
-  if not dead then
-    dead = {}
-    g.dead[rec.poses] = dead
+
+  -- What the level and the top of a pose cost on a node of floor y; its score is under that by its faces at most.
+  local function floorCost(g, y, pose) return (y + pose.level) * W_LEVEL + topCost(g, y + pose.top) end
+
+  -- Whether nothing changed in the reach A of an arm on node n since it was looked at.
+  local function still(g, A, n, arm)
+    local C = g.changes
+    if arm.at < C.n then
+      local x, y, z, lo, hi = n[1], n[2], n[3], A.lo, A.hi
+      for i = arm.at + 1, C.n do
+        local a, b = C[i][1], C[i][2]
+        if a[1] <= x + hi[1] and b[1] >= x + lo[1] and a[2] <= y + hi[2] and b[2] >= y + lo[2] and a[3] <= z + hi[3] and b[3] >= z + lo[3] then return false end
+      end
+      arm.at = C.n
+    end
+    return true
   end
+
+  -- Whether a path of new crosses keeps clear of the pose at its end and of that one's connections; path[1] is the cross it hangs on.
+  local function clearOf(g, path, node, pose)
+    for i = 2, #path do
+      local n = path[i][1]
+      local x, y, z = n[1] - node[1], n[2] - node[2], n[3] - node[3]
+      if inBox(x, y, z, pose.tlo[1], pose.thi[1], pose.tlo[2], pose.thi[2], pose.tlo[3], pose.thi[3]) then return refuse(g, "the path in the box") end
+      for _, pt in ipairs(pose.ports) do
+        if x == pt.node[1] and y == pt.node[2] and z == pt.node[3] then return refuse(g, "a port on the path") end
+      end
+    end
+    return true
+  end
+
+  -- The best pose of a list (sorted by byArm) on an arm of node, the first of the macro's on a tie: { pose, total, part, off } (evaluate), nil
+  -- when there is none or, some left aside, none with a score up to most. Then the poses not refused for good, nil when all are, whether one was left aside
+  -- for scoring over most, whether the lid kept one out. usable: some are out for this item alone.
   ---@async
-  local function consider(kind, node, di, cost, extra)
-    local nk = node[1] >= 0 and node[1] < g.sx and node[3] >= 0 and node[3] < g.sz and node[2] >= 0 and key(g, node[1], node[2], node[3])
-    local ak = nk and nk * 8 + di
-    if ak and dead[ak] then
-      g.deadHits = g.deadHits + 1
-      return
-    end
-    local W = g.why
-    if W then
-      W.nodes = (W.nodes or 0) + 1
-      if node[2] > (W.maxY or -1) then W.maxY = node[2] end
-    end
-    -- no pose on this arm fits when the cell facing it is taken (all cover it) or the free cells in the box of all
-    -- its poses are fewer than the smallest pose needs
-    local U = rec.union[di]
-    local R, nx, nz = g.R, g.fx, g.fz
-    if U then
-      if U.facing and g.focc[fkey(g, R * node[1] + U.f[1], R * node[2] + U.f[2], R * node[3] + U.f[3])] then
-        if ak then dead[ak] = true end
-        return
+  local function bestOn(g, A, list, node, cost, on, most, usable)
+    local R, lid, fx, fz = g.R, g.R * g.lid, g.fx, g.fz
+    local y, add, ox, oy, oz = node[2], cost * W_COST, R * node[1], R * node[2], R * node[3]
+    local kept, open, lidded, best, n = list, false, false, nil, #list
+    local rest = n + 1
+    for i = 1, n do
+      local pose = list[i]
+      local base = floorCost(g, y, pose) + add
+      if base - A.faces * W_CONTACT > most then
+        open, rest = true, i
+        break
       end
-      local x0, x1 = math.max(0, R * node[1] + U.lo[1]), math.min(g.fx - 1, R * node[1] + U.hi[1])
-      local y0, y1 = math.max(0, R * node[2] + U.lo[2]), R * node[2] + U.hi[2]
-      local z0, z1 = math.max(0, R * node[3] + U.lo[3]), math.min(g.fz - 1, R * node[3] + U.hi[3])
-      if x0 > x1 or y0 > y1 or z0 > z1 then
-        if ak then dead[ak] = true end
-        return
-      end
-      work(g, 1, "place")
-      if (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) - boxSum(g, x0, x1, y0, y1, z0, z1) < U.vmin then
-        if ak then dead[ak] = true end
-        return
-      end
-    end
-    -- a wrapping body hangs on a cross only
-    local off, taken, open = 0, 0, 0
-    for _, pose in ipairs(rec.byDi[di]) do
-      local dp = g.deadPose[pose]
-      if nk and dp and dp[nk] then
-        g.deadHits = g.deadHits + 1
-      elseif not (pose.wrap and kind == "port") and (not best or levelCost(g, R * node[2] + pose.lo[2]) + topCost(g, node[2] + pose.top) + cost * W_COST - pose.faces * W_CONTACT < best.score)
-          and not (banned[pose] and banned[pose][key(g, node[1], node[2], node[3])]) then
-        -- the two refusals nearly every pose ends in, without the call
-        local x0, x1 = R * node[1] + pose.lo[1], R * node[1] + pose.hi[1]
-        local y0, y1 = R * node[2] + pose.lo[2], R * node[2] + pose.hi[2]
-        local z0, z1 = R * node[3] + pose.lo[3], R * node[3] + pose.hi[3]
-        local isOff = x0 < 0 or z0 < 0 or y0 < 0 or x1 >= nx or z1 >= nz
-        if not isOff and y1 >= R * g.lid then
-          -- over the lid: the lid rises, so the pose is not dead
-          open = open + 1
-        elseif isOff or (not pose.wrap and boxSum(g, x0, x1, y0, y1, z0, z1) > 0) then
-          if isOff then off = off + 1 else taken = taken + 1 end
-          if nk then
-            if not dp then
-              dp = {}
-              g.deadPose[pose] = dp
-            end
-            dp[nk] = true
-          end
-        else
-          open = open + 1
-          local score = evaluate(g, node, pose, cost, extra and extra.path, extra and extra.module)
-          if score and (not best or score < best.score) then
-            best = { score = score, kind = kind, node = node, di = di, pose = pose }
-            if extra then for k, v in pairs(extra) do best[k] = v end end
+      local lo, hi, gone = pose.lo, pose.hi, false
+      local x0, x1, y0, y1, z0, z1 = ox + lo[1], ox + hi[1], oy + lo[2], oy + hi[2], oz + lo[3], oz + hi[3]
+      if x0 < 0 or z0 < 0 or y0 < 0 or x1 >= fx or z1 >= fz or on and pose.wrap then
+        gone = true
+      elseif y1 >= lid then
+        lidded = true
+      else
+        local taken = boxSum(g, x0, x1, y0, y1, z0, z1)
+        if pose.wrap and taken > 0 then
+          -- the cross it wraps holds its own cells
+          taken = taken - boxSum(g, math.max(x0, ox), math.min(x1, ox + R - 1), math.max(y0, oy), math.min(y1, oy + R - 1), math.max(z0, oz), math.min(z1, oz + R - 1), g.csums)
+        end
+        if taken > 0 then
+          gone = true
+        elseif base - pose.faces * W_CONTACT > most then
+          open = true
+        elseif not usable or usable(pose) then
+          local total, part, off = evaluate(g, node, pose, cost, nil, on, true)
+          if not total then
+            gone = part
+          elseif not best or total < best.total or total == best.total and pose.i < best.pose.i then
+            best, most = { pose = pose, total = total, part = part, off = off }, math.min(most, total)
           end
         end
-      else
-        open = open + 1
+      end
+      if gone and kept == list then
+        kept = {}
+        for k = 1, i - 1 do kept[k] = list[k] end
+      elseif not gone and kept ~= list then
+        kept[#kept + 1] = pose
       end
     end
-    if ak and open == 0 then dead[ak] = true end
-    if W then
-      W["off the block"], W["cells taken"] = (W["off the block"] or 0) + off, (W["cells taken"] or 0) + taken
-    end
-    if off + taken > 0 then work(g, off + taken, "skip") end
+    for k = rest, kept ~= list and n or 0 do kept[#kept + 1] = list[k] end
+    -- one over the limit is the best only when none was left aside
+    if best and best.total > most and open then best = nil end
+    work(g, 2 * rest, "arms")
+    return best, kept[1] and kept, open, lidded
   end
-  -- a seed without crosses grows from its ports only
-  if not g.root and not g.seeded then
-    for x = 0, g.sx - 1 do
-      for z = 0, g.sz - 1 do
-        for di = 1, 6 do consider("root", { x, g.rootY, z }, di, 1) end
-      end
+
+  -- What no pose of an arm's list on a node of floor y scores under, new crosses aside; math.huge while the lid keeps all of them out.
+  local function lowOf(g, A, list, y)
+    local under = g.R * (g.lid - y)
+    for i = 1, #list do
+      if list[i].hi[2] < under then return floorCost(g, y, list[i]) - A.faces * W_CONTACT end
     end
-    return best
+    return math.huge
   end
-  local ylo, yhi = math.max(0, g.floor - g.tallest), math.max(g.floor, g.free) + g.tallest
-  -- wide: every band the floor loop of findPlace reaches, in one pass
-  if wide then yhi = math.max(yhi, math.max(g.top + g.tallest + 1, g.free) + g.tallest) end
-  phase("arms")
-  for _, X in pairs(g.crosses) do
-    local n = X.node
-    if n[2] >= ylo and n[2] <= yhi and (X.seq or 0) <= seq then
+
+  -- The same for the whole macro of memory V by arm, the least at 0.
+  local function floorLows(g, V, y)
+    local F = V.floors[y]
+    if not F then
+      F = { [0] = math.huge }
       for di = 1, 6 do
-        if not X.arms[di] then consider("cross", n, di, 0, { cross = X }) end
+        F[di] = V.K[di] and lowOf(g, V.K[di], V.K[di], y) or math.huge
+        F[0] = math.min(F[0], F[di])
       end
+      V.floors[y] = F
     end
+    return F
   end
-  for _, M in ipairs(g.modules) do
-    for _, pt in ipairs((M.seq or 0) <= seq and M.ports or NONE) do
-      if not pt.used and pt.node[2] >= ylo and pt.node[2] <= yhi then
-        local d = DIRS[pt.di]
-        consider("port", { pt.node[1] - d[1], pt.node[2] - d[2], pt.node[3] - d[3] }, pt.di, 0, { module = M, port = pt })
-      end
+
+  -- Which of two cells a walk over a table of all of them meets first: the best place where the scores are the same.
+  local function firstOf(a, b)
+    for k in pairs({ [a] = true, [b] = true }) do return k end
+  end
+
+  -- One arm of node for the search S: S.best beaten is replaced, with tie also by the first of two equal places. slot: the key of the node;
+  -- X: its cross, or M and pt: the module and its port, else the node is cost new crosses away. Returns what no score on the arm is under,
+  -- those aside.
+  ---@async
+  local function tryArm(g, S, node, slot, di, cost, tie, X, M, pt)
+    local V = S.V
+    -- a port's node may be a free cell too: its own
+    local arms, id = V.arms, pt or slot * 8 + di
+    local arm, A = arms[id], V.K[di]
+    if arm == false or not A then
+      arms[id] = false
+      return math.huge
     end
-  end
-  -- no new-cross node above yTop can beat the best so far; its paths reach at most maxPath - 1 floors higher
-  local yTop = yhi
-  if best then
-    local room = best.score - rec.bound - W_COST
-    yTop = room > 0 and math.min(yhi, math.floor(g.free - rec.minTop + room / W_TOP)) or -1
-    -- no node whose lowest pose starts above the best's level beats it
-    local level = math.floor((g.R * best.node[2] + best.pose.lo[2]) / g.R)
-    yTop = math.min(yTop, math.floor((g.R * (level + 1) - 1 - rec.minLo) / g.R))
-  end
-  if yTop >= ylo then
-    phase("distances")
-    local dist, from = distances(g, ylo, math.min(yhi, yTop + g.maxPath - 1), seq)
-    phase("new")
-    for k, d in pairs(dist) do
-      local q = from[k]
-      local n
-      if q.kind == "new" then
-        local p = q.node
-        local dd = DIRS[q.di]
-        n = { p[1] + dd[1], p[2] + dd[2], p[3] + dd[3] }
-      elseif q.kind == "cross" then
-        local p, dd = q.cross.node, DIRS[q.di]
-        n = { p[1] + dd[1], p[2] + dd[2], p[3] + dd[3] }
-      else
-        n = q.port.node
+    local add, best, y = cost * W_COST, S.best, node[2]
+    local most = best and best.score or math.huge
+    if arm and arm.lid ~= g.lid then
+      if arm.lidded or g.lid < arm.lid then arm.at = -1 end
+      arm.lid, arm.low = g.lid, lowOf(g, A, arm.list, y)
+    end
+    local low = arm and arm.low or floorLows(g, V, y)[di]
+    if low == math.huge or low + add > most or low + add == most and not tie then return low end
+    -- looked at before, with none under the score of then: there may be one under this
+    local known = arm and arm.at >= 0 and still(g, A, node, arm)
+    if known and not arm.best and not (arm.over == math.huge or arm.cost == cost and most <= arm.over or arm.over + (cost - arm.cost) * W_COST - 1 > most) then known = false end
+    if not known then
+      if not arm and A.core then
+        -- dead at once when one of the cells all its poses take is
+        local c0, c1, ox, oy, oz = A.core[1], A.core[2], g.R * node[1], g.R * y, g.R * node[3]
+        local x0, x1, y0, z0, z1 = ox + c0[1], ox + c1[1], oy + c0[2], oz + c0[3], oz + c1[3]
+        if x0 < 0 or x1 >= g.fx or y0 < 0 or z0 < 0 or z1 >= g.fz or boxSum(g, x0, x1, y0, oy + c1[2], z0, z1) > 0 then
+          arms[id] = false
+          return math.huge
+        end
       end
-      if not best or levelCost(g, g.R * n[2] + rec.minLo) + topCost(g, n[2] + rec.minTop) + rec.bound + d * W_COST < best.score then
-        local path = pathOf(g, from, n)
-        local back = path[1][2]
-        local usedArm = back.kind ~= "port" and OPPOSITE[back.di] or (back.kind == "port" and OPPOSITE[back.port.di])
-        for di = 1, 6 do
-          if di ~= usedArm then consider("new", n, di, d, { path = path }) end
+      local b, list, open, lidded = bestOn(g, A, arm and arm.list or A, node, cost, M, most)
+      if not list then
+        arms[id] = false
+        return math.huge
+      end
+      arm = arm or { lid = g.lid }
+      arms[id] = arm
+      arm.best, arm.list, arm.at, arm.lidded, arm.over, arm.cost, arm.low = b, list, g.changes.n, lidded, open and most or math.huge, cost, lowOf(g, A, list, y)
+    end
+    local b = arm.best
+    if not b then return arm.low end
+    local total = b.part + add + b.off
+    if total > most or total == most and not (tie and firstOf(slot, best.slot) == slot) then return arm.low end
+    local way, banned = nil, S.rec.banned
+    if cost > 1 then
+      if S.wayTo ~= slot then S.wayTo, S.way = slot, pathOf(g, S.flood, node) end
+      way = S.way
+    end
+    if banned[b.pose] or way and not clearOf(g, way, node, b.pose) then
+      b = bestOn(g, A, arm.list, node, cost, M, most, function(pose)
+        return not (banned[pose] and banned[pose][key(g, node[1], y, node[3])]) and (not way or clearOf(g, way, node, pose))
+      end)
+      if not b or b.total > most or b.total == most and not (tie and firstOf(slot, best.slot) == slot) then return arm.low end
+      total = b.total
+    end
+    S.best = { score = total, kind = X and "cross" or pt and "port" or S.flood and "new" or "root", node = node, slot = slot, di = di, pose = b.pose, path = way, cross = X, module = M, port = pt }
+    return arm.low
+  end
+
+  -- A search for one item on one state of the layout: the arms and ports of the tree, the best place on them in S.best. any: the first one
+  -- found will do.
+  ---@async
+  local function seek(g, rec, wide, any)
+    local seq, V = rec.seqLimit or rec.item.seq or math.huge, g.memory[rec.poses]
+    if not V then
+      V = { K = byArm(g, rec.poses), arms = {} }
+      g.memory[rec.poses] = V
+    end
+    if V.lid ~= g.lid then V.lid, V.lows, V.hung, V.floors = g.lid, {}, {}, {} end
+    rec.banned = rec.banned or {}
+    local S = { V = V, rec = rec, seq = seq, any = any, reach = 0, top = -1 }
+    -- a seed without crosses grows from its ports only
+    if not g.root and not g.seeded then
+      for x = 0, g.sx - 1 do
+        for z = 0, g.sz - 1 do
+          for di = 1, 6 do tryArm(g, S, { x, g.rootY, z }, key(g, x, g.rootY, z), di, 1) end
+        end
+      end
+      return S
+    end
+    local ylo, yhi = math.max(0, g.floor - g.tallest), math.max(g.floor, g.free) + g.tallest
+    -- wide: every band the floor loop of findUnder reaches, in one pass
+    if wide then yhi = math.max(yhi, math.max(g.top + g.tallest + 1, g.free) + g.tallest) end
+    S.ylo, S.yhi = ylo, yhi
+    local list, lows, arms = crossList(g), V.lows, V.arms
+    for i = 1, #list do
+      local X = list[i]
+      local n = X.node
+      local y = n[2]
+      if y >= ylo and y <= yhi and (X.seq or 0) <= seq then
+        local low = lows[X] or floorLows(g, V, y)[0]
+        if low < (S.best and S.best.score or math.huge) then
+          local id, taken = X.slot * 8, X.arms
+          low = math.huge
+          for di = 1, 6 do
+            if not taken[di] and arms[id + di] ~= false then
+              local l = tryArm(g, S, n, X.slot, di, 0, false, X)
+              if l < low then low = l end
+            end
+          end
+          lows[X] = low
+          if any and S.best then return S end
         end
       end
     end
+    local ports = 0
+    for _, M in ipairs(g.modules) do
+      for _, pt in ipairs((M.seq or 0) <= seq and M.ports or NONE) do
+        if not pt.used and arms[pt] ~= false and pt.node[2] >= ylo and pt.node[2] <= yhi then
+          local d, n = DIRS[pt.di], pt.node
+          ports = ports + 1
+          tryArm(g, S, { n[1] - d[1], n[2] - d[2], n[3] - d[3] }, 0, pt.di, 0, false, nil, M, pt)
+          if any and S.best then return S end
+        end
+      end
+    end
+    work(g, math.floor((#list + ports) / 2), "place")
+    -- no new-cross node above S.top can beat the best so far
+    S.top = yhi
+    local best, K = S.best, V.K
+    if best then
+      local room = best.score + K.faces * W_CONTACT - W_COST
+      S.top = room > 0 and math.min(yhi, math.floor(g.free - K.top + room / W_TOP)) or -1
+      -- no node whose lowest pose starts above the best's level beats it
+      local level = math.floor((g.R * best.node[2] + best.pose.lo[2]) / g.R)
+      S.top = math.min(S.top, math.floor((g.R * (level + 1) - 1 - K.lo) / g.R))
+    end
+    return S
   end
-  return best
+
+  -- The search goes on over the free cells up to reach new crosses away; far: the most it will be asked for, whose paths go that much higher.
+  ---@async
+  local function seekOn(g, S, reach, far)
+    if reach < 1 or S.any and S.best or S.top < (S.ylo or 0) then return end
+    S.flood = S.flood or flood(g, S.ylo, math.min(S.yhi, S.top + far - 1, g.lid - 1), S.seq)
+    deepen(g, S.flood, reach)
+    local F, V = S.flood, S.V
+    local arms, lows, hung, floors, first, top, cells = V.arms, V.lows, V.hung, V.floors, F.first, S.top, 0
+    for d = S.reach + 1, math.min(reach, F.reach) do
+      local add = d * W_COST
+      for i = first[d], first[d + 1] - 1 do
+        local y = F.y[i]
+        if y <= top then
+          -- the arm to the tree is another one when that has grown: what the others hold is not known then
+          local k, best = F.k[i], S.best
+          local used = OPPOSITE[F.from[k]]
+          local low = hung[k] == used and lows[k] or (floors[y] or floorLows(g, V, y))[0]
+          local tie = best and best.kind == "new"
+          if low < math.huge and (not best or low + add < best.score or tie and low + add == best.score) then
+            local node = { F.x[i], y, F.z[i] }
+            low = math.huge
+            for di = 1, 6 do
+              if di ~= used and arms[k * 8 + di] ~= false then
+                local l = tryArm(g, S, node, k, di, d, tie and S.best == best)
+                if l < low then low = l end
+              end
+            end
+            lows[k], hung[k] = low, used
+            if S.any and S.best then return end
+          end
+        end
+      end
+      cells = cells + first[d + 1] - first[d]
+    end
+    S.reach = reach
+    work(g, math.floor(cells / 2), "place")
+    if S.best and S.best.kind == "new" and not S.best.path then S.best.path = pathOf(g, F, S.best.node) end
+  end
+
+  -- The best place for one module: on a free cross arm, on a free port of a placed module, or on a new cross a short path away; lowest
+  -- attach level first, then lowest top, fewest new crosses, most contact, nearest the footprint centre. wide: on every floor the loop
+  -- of findUnder reaches; short: at the nearest path limit whose best place keeps the block's top; any: one place will do.
+  ---@async
+  function place(g, rec, wide, short, any)
+    local cap = g.maxPath
+    local S = seek(g, rec, wide, any)
+    for p = short and cap > 1 and cap <= MAX_PATH and (g.root or g.seeded) and 1 or cap, cap do
+      seekOn(g, S, p, cap)
+      local best = S.best
+      if best and p < cap then
+        local top = math.floor((g.R * best.node[2] + best.pose.hi[2]) / g.R)
+        for _, step in ipairs(best.path or NONE) do top = math.max(top, step[1][2]) end
+        if top <= g.top then
+          g.shortHits = g.shortHits + 1
+          break
+        end
+      end
+    end
+    return S.best
+  end
 end
 
 -- Straight runs of crosses that carry nothing but the run become struts when the game has a strut set that
--- spans the run exactly.
+-- spans the run exactly. The connectors saved, and the way back.
 local function exactSpan(lengths, need)
   local best
   local function try(i, sum, picked)
@@ -1113,7 +1657,7 @@ local function compress(g, kit)
     local k = kids[P]
     return P.parent.kind == "cross" and P.modules == 0 and k ~= nil and #k == 1 and k[1].parent.di == P.parent.di
   end
-  local saved = 0
+  local saved, before, gone = 0, {}, {}
   for _, X in pairs(g.crosses) do
     if not inline(X) and X.parent.kind == "cross" and inline(X.parent.cross) then
       local run, P, di = {}, X.parent.cross, X.parent.di
@@ -1127,6 +1671,7 @@ local function compress(g, kit)
         if lengths and #lengths < j then
           for i = #run - j + 1, #run do run[i].removed = true end
           local child = (j < #run) and run[#run - j] or X
+          before[child] = child.parent
           child.parent = { kind = "cross", cross = P, di = di, struts = lengths }
           saved = saved + j - #lengths
           break
@@ -1135,9 +1680,12 @@ local function compress(g, kit)
     end
   end
   for k, X in pairs(g.crosses) do
-    if X.removed then g.crosses[k] = nil end
+    if X.removed then g.crosses[k], gone[k], g.listN = nil, X, nil end
   end
-  return saved
+  return saved, function()
+    for X, parent in pairs(before) do X.parent = parent end
+    for k, X in pairs(gone) do g.crosses[k], X.removed, g.listN = X, nil, nil end
+  end
 end
 
 -- *** docking ***
@@ -1161,7 +1709,8 @@ local IDENTITY = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }
 -- the dock row's floor, in cross cells
 local ROW = -1
 
-local function nkey(n) return n[1] .. "," .. n[2] .. "," .. n[3] end
+-- a number for any node round the block
+local function nkey(n) return ((n[2] + 1024) * 4096 + n[3] + 1024) * 4096 + n[1] + 1024 end
 
 local function shifted(b, o)
   return { min = { b.min[1] + o[1], b.min[2] + o[2], b.min[3] + o[3] }, max = { b.max[1] + o[1], b.max[2] + o[2], b.max[3] + o[3] } }
@@ -1207,6 +1756,27 @@ local function pastPlot(g, b)
   return false
 end
 
+-- Whether box b, moved by o, touches a box of list as hit has it, near: as nearZone has it, and the tests made. The box touched the last
+-- time (list.last) comes first: a place beside one refused mostly meets the same.
+local function movedTouches(b, o, list, near)
+  local n = #list
+  if n == 0 then return false, 0 end
+  local m = near and ZONE_MARGIN or 0
+  local e = near and 0 or 2 * LEAN
+  local x0, y0, z0 = b.min[1] + o[1] + e, b.min[2] + o[2] + e, b.min[3] + o[3] + e
+  local x1, y1, z1 = b.max[1] + o[1] - e, b.max[2] + o[2] - e, b.max[3] + o[3] - e
+  local last = list.last
+  for k = last and last <= n and 0 or 1, n do
+    local at = k > 0 and k or last
+    local lo, hi = list[at].min, list[at].max
+    if not (x0 >= hi[1] + m or x1 <= lo[1] - m or y0 >= hi[2] + m or y1 <= lo[2] - m or z0 >= hi[3] + m or z1 <= lo[3] - m) then
+      list.last = at
+      return true, k + 1
+    end
+  end
+  return false, n
+end
+
 -- Whether box touches a box of list, and the tests made.
 local function touchesAny(touch, box, list)
   for k = 1, #list do
@@ -1232,6 +1802,22 @@ local function dockShape(macro, pose, fi)
   return pose.out[fi]
 end
 
+-- Cells between two short piers on axis i: the body of such a pier reaches into its own lane, so none of its kind may
+-- stand beside it in the lane's width; 0 for a pier longer than half that width, the middle is its best place.
+local function laneCells(g, macro, i)
+  if not sab.sizes[macro] then return 0 end
+  local body, long, apart = sab.geo.worldBox(sab.sizes[macro], { 0, 0, 0 }, IDENTITY), 0, 0
+  for k = 1, 3 do long = math.max(long, body.max[k] - body.min[k]) end
+  for _, z in ipairs(sab.geo.zoneBoxes(macro, { 0, 0, 0 }, IDENTITY)) do
+    local di = dirIndex(z.dir)
+    for k = 1, 3 do
+      local half = di and k ~= axisOf(di) and (z.max[k] - z.min[k]) / 2 or 0
+      if long < half and nearZone(body, z) then apart = math.max(apart, half + (body.max[k] - body.min[k]) / 2 + ZONE_MARGIN) end
+    end
+  end
+  return math.ceil(apart / g.u[i])
+end
+
 -- The layout's dock state: the block prism, the faces in turn, the row's crosses and boxes, the docks' bodies and zones.
 local function dockInit(g, kit)
   local u, a = g.u, g.a
@@ -1243,18 +1829,25 @@ local function dockInit(g, kit)
   local faces = { 4 }
   for _, fi in ipairs(grid.pierFaces) do faces[#faces + 1] = fi end
   faces[#faces + 1] = OPPOSITE[grid.pierFaces[1]]
-  g.dock = { crossBox = cb, F = F, bound = F, faces = faces, c = { math.floor((g.sx - 1) / 2), ROW, math.floor((g.sz - 1) / 2) },
-    crosses = {}, boxes = {}, bodies = {}, zones = {}, nodes = {}, faced = {}, poses = {}, poseOf = {}, dead = {}, total = 0, failed = 0, newCrosses = 0 }
+  g.dock = { crossBox = cb, F = F, prism = { F }, bound = F, faces = faces, c = { math.floor((g.sx - 1) / 2), ROW, math.floor((g.sz - 1) / 2) },
+    crosses = {}, boxes = {}, bodies = {}, zones = {}, nodes = {}, faced = {}, poses = {}, poseOf = {}, dead = {}, ranks = {}, total = 0, failed = 0, newCrosses = 0 }
   g.docks = {}
+  -- the root pier stands half its lane's width off the middle: up to four of them fit under a small block
+  for _, i in ipairs(g.pierItem and { 1, 3 } or NONE) do
+    local n, s = laneCells(g, g.pierItem.macro, i), i == 1 and g.sx or g.sz
+    if n < s then g.dock.c[i] = g.dock.c[i] - math.floor(n / 2) end
+  end
 end
 
 -- A cross outside the block, keyed by name (cell keys serve the block only); under the block its up arm stays the
 -- block's.
 local function addOutsideCross(g, node, parent)
   local D, u = g.dock, g.u
-  local X = { node = node, key = "out:" .. nkey(node), arms = {}, parent = parent, modules = 0, seq = parentSeq(parent), outside = true }
+  -- slot: a number no cell key takes
+  local slot = -1 - ((node[2] + 2 * DOCK_REACH) * (g.sz + 2 * DOCK_REACH) + node[3] + DOCK_REACH) * (g.sx + 2 * DOCK_REACH) - node[1] - DOCK_REACH
+  local X = { node = node, key = "out:" .. node[1] .. "," .. node[2] .. "," .. node[3], slot = slot, arms = {}, parent = parent, modules = 0, seq = parentSeq(parent), outside = true }
   if node[2] == ROW and node[1] >= 0 and node[1] < g.sx and node[3] >= 0 and node[3] < g.sz then X.arms[3] = true end
-  g.crosses[X.key] = X
+  g.crosses[X.key], g.crossN = X, g.crossN + 1
   D.crosses[nkey(node)] = X
   D.boxes[#D.boxes + 1] = shifted(D.crossBox, { node[1] * u[1], node[2] * u[2], node[3] * u[3] })
   return X
@@ -1292,7 +1885,7 @@ local function dockNode(g, n)
   if D.crosses[name] or D.faced[name] then return false end
   -- a layout only gains bodies and zones: a blocked node stays blocked, a free one meets the new ones alone
   local seen, tests = D.nodes[name] or { 0, 0, 0 }, 1
-  if seen ~= NONE then
+  if seen ~= NONE and (seen[1] < #D.bodies or seen[2] < #D.zones or g.zones and seen[3] < #g.zones) then
     local b = shifted(D.crossBox, { x * g.u[1], y * g.u[2], z * g.u[3] })
     for i, list in ipairs({ D.bodies, D.zones, g.zones or NONE }) do
       for k = seen[i] + 1, #list do
@@ -1315,14 +1908,17 @@ end
 local function entries(g, seq)
   local D, list = g.dock, { chains = {} }
   local function add(n, ref, column)
-    if not D.crosses[nkey(n)] then list[#list + 1] = { node = n, ref = ref, column = column } end
+    if not D.crosses[nkey(n)] then list[#list + 1] = { node = n, ref = ref, column = column, deep = column and #column or 0 } end
   end
   local function down(n, ref)
     local column = {}
     for y = n[2], 0, -1 do
       local x, z = n[1], n[3]
-      if not free(g, x, y, z) or g.touched[key(g, x, y, z)] then return end
-      for di = 1, 6 do
+      if x < 0 or x >= g.sx or z < 0 or z >= g.sz then return end
+      local k = key(g, x, y, z)
+      local c = cellOf(g, x, y, z, k)
+      if c == -1 and (g.occ[k] or g.touched[k]) or c > 4 or c == 1 or c == 2 then return end
+      for di = 1, c == -1 and 6 or 0 do
         if di ~= 3 and di ~= 4 and faceTaken(g, x, y, z, di) then return end
       end
       column[#column + 1] = { x, y, z }
@@ -1358,12 +1954,13 @@ local function openRow(g, seq, spot)
   if not grid.openRow or not spot and #entries(g, seq) > 0 then return false end
   if not g.root and #g.modules == 0 then
     g.root = addCross(g, { g.dock.c[1], 0, g.dock.c[3] }, { kind = "root" })
+    changed(g, g.root.node, g.root.node)
     rebuildSums(g)
     return true
   end
   local reach = g.maxPath
   g.maxPath = g.sx + g.sz + g.tallest
-  local dist, from = distances(g, 0, g.top, seq)
+  local dist, F = distances(g, 0, g.top, seq)
   g.maxPath = reach
   local cell, least, crosses
   for x = 0, g.sx - 1 do
@@ -1374,7 +1971,7 @@ local function openRow(g, seq, spot)
     end
   end
   if not cell then return false end
-  layPath(g, pathOf(g, from, cell), true)
+  layPath(g, pathOf(g, F, cell), true)
   g.commits = g.commits + 1
   rebuildSums(g)
   sab.Debug("grid: %d crosses down to floor 0 for the docks%s", crosses, spot and ", at their own place" or "")
@@ -1387,16 +1984,22 @@ end
 local function chainTo(g, E, m, n)
   if not dockNode(g, m) then return nil end
   -- the four nearest entries
-  local near = {}
-  for _, e in ipairs(E) do
-    local d = math.abs(e.node[1] - m[1]) + math.abs(e.node[2] - m[2]) + math.abs(e.node[3] - m[3]) + (e.column and #e.column or 0)
-    local i = #near + 1
-    while i > 1 and near[i - 1].d > d do
-      near[i] = near[i - 1]
-      i = i - 1
+  local near, mx, my, mz, count, worst = {}, m[1], m[2], m[3], 0, math.huge
+  for j = 1, #E do
+    local e = E[j]
+    local p = e.node
+    local dx, dy, dz = p[1] - mx, p[2] - my, p[3] - mz
+    local d = (dx < 0 and -dx or dx) + (dy < 0 and -dy or dy) + (dz < 0 and -dz or dz) + e.deep
+    if d < worst or count < 4 then
+      local i = count + 1
+      while i > 1 and near[i - 1].d > d do
+        near[i] = near[i - 1]
+        i = i - 1
+      end
+      if i <= 4 then near[i] = { e = e, d = d } end
+      near[5], count = nil, math.min(count + 1, 4)
+      worst = count == 4 and near[4].d or math.huge
     end
-    if i <= 4 then near[i] = { e = e, d = d } end
-    near[5] = nil
   end
   for t = 1, #near do
     local e = near[t].e
@@ -1436,24 +2039,29 @@ local function chainTo(g, E, m, n)
   return nil
 end
 
--- Cells out from a row spot the pose's node must stand for its body, and each approach zone across the prism, to
--- clear the block prism on face fi.
-local function depthOf(g, fi, n, pose)
+-- Cells out from a row spot the pose's node must stand for its body and each approach zone across the prism to clear the block
+-- prism on face fi; row: a pier's lanes also clear the dock row and a cell of docks hung on it, when a chain reaches that far.
+local function depthOf(g, fi, n, pose, row)
   local d, F, u = DIRS[fi], g.dock.F, g.u
   local ax = axisOf(fi)
   local at = n[ax] * u[ax]
   local function need(b, margin)
     return d[ax] < 0 and (at + b.max[ax] + margin - F.min[ax]) / u[ax] or (F.max[ax] + margin - b.min[ax] - at) / u[ax]
   end
-  local k = need(pose.body, 1)
+  local k, clear = need(pose.body, 1), 0
   for _, z in ipairs(pose.zones) do
     local across = true
     for i = 1, 3 do
       if i ~= ax and (n[i] * u[i] + z.min[i] >= F.max[i] + ZONE_MARGIN or n[i] * u[i] + z.max[i] <= F.min[i] - ZONE_MARGIN) then across = false end
     end
-    if across then k = math.max(k, need(z, ZONE_MARGIN)) end
+    if across then
+      local out = need(z, ZONE_MARGIN)
+      k = math.max(k, out)
+      if row then clear = math.max(clear, out + 2) end
+    end
   end
-  return math.max(0, math.ceil(k - 1e-6))
+  k, clear = math.max(0, math.ceil(k - 1e-6)), math.ceil(clear - 1e-6)
+  return clear > k and clear < DOCK_REACH and clear or k
 end
 
 -- The spot nodes of face fi, the nearest the root column first, both sides in turn: under the block, rows across
@@ -1496,51 +2104,74 @@ local function spots(g, fi)
   return list
 end
 
+-- The places of a dock's connections, the one it hangs by (own) aside, at in grid metres.
+local function dockSpots(macro, at, rows, own)
+  local list = {}
+  for _, c in ipairs(sab.macroConns[macro] or NONE) do
+    if c.name ~= own then
+      local p = sab.geo.rotate(c.pos, rows)
+      list[#list + 1] = spotKey(at[1] + p[1], at[2] + p[2], at[3] + p[3])
+    end
+  end
+  return list
+end
+
 -- Whether the pose hung at m, out from the row spot n on face fi, passes: the body outside the prism and within the
 -- face's bound, a chain to the tree, body and zones clear of everything standing and the chain, the zones outside
 -- the prism, the plot cap.
 ---@async
 local function dockFits(g, fi, n, m, pose, E)
-  local D, u, F = g.dock, g.u, g.dock.F
+  local D, u = g.dock, g.u
   local o = { m[1] * u[1], m[2] * u[2], m[3] * u[3] }
-  local body = shifted(pose.body, o)
-  if hit(body, F) then return refuse(g, "in the block"), true end
+  local b = pose.body
+  if movedTouches(b, o, D.prism) then return refuse(g, "in the block"), true end
   if fi ~= 4 or D.w then
     local B = D.bound
     for _, i in ipairs(fi == 4 and { 1, 3 } or { DIRS[fi][1] ~= 0 and 3 or 1 }) do
-      if body.min[i] + 1 < B.min[i] or body.max[i] - 1 > B.max[i] then return refuse(g, "past the bound") end
+      if b.min[i] + o[i] + 1 < B.min[i] or b.max[i] + o[i] - 1 > B.max[i] then return refuse(g, "past the bound") end
     end
   end
   local X, path, from, entry = D.crosses[nkey(m)], nil, nil, nil
-  if X then
-    if X.arms[fi] then return refuse(g, "the arm taken"), true end
-  elseif not g.roomOnly then
+  if X and X.arms[fi] then return refuse(g, "the arm taken"), true end
+  -- what stands stays: the zones clear of the block, the body and they of it first, then of the crosses the place needs
+  for _, z in ipairs(pose.zones) do
+    if movedTouches(z, o, D.prism, true) then return refuse(g, "a zone in the block"), true end
+  end
+  local found, k = movedTouches(b, o, D.bodies)
+  local tests, why = k, "the body at a body"
+  if not found then found, k = movedTouches(b, o, D.boxes) tests = tests + k why = "the body at a cross" end
+  if not found then found, k = movedTouches(b, o, D.zones, true) tests = tests + k why = "the body in a zone" end
+  if not found and g.zones then found, k = movedTouches(b, o, g.zones, true) tests = tests + k end
+  for _, z in ipairs(pose.zones) do
+    if found then break end
+    found, k = movedTouches(z, o, D.bodies, true)
+    tests, why = tests + k, "a zone at a body"
+    if not found then found, k = movedTouches(z, o, D.boxes, true) tests = tests + k why = "a zone at a cross" end
+  end
+  work(g, math.floor(tests / 2) + 4, "dockFits")
+  if found then return refuse(g, why), true end
+  if not X and not g.roomOnly then
     -- the way to the tree is the same for every pose at this node
-    local k = nkey(m) .. "/" .. fi
+    k = nkey(m) * 8 + fi
     if not E.chains[k] then E.chains[k] = { chainTo(g, E, m, n) } end
     path, from, entry = unpack(E.chains[k])
     if not path then return refuse(g, "no chain") end
   end
   local boxes = {}
   for i, p in ipairs(path or NONE) do boxes[i] = shifted(D.crossBox, { p[1] * u[1], p[2] * u[2], p[3] * u[3] }) end
-  local found, k = touchesAny(hit, body, D.bodies)
-  local tests, why, chain = k, "the body at a body", false
-  if not found then found, k = touchesAny(hit, body, D.boxes) tests = tests + k why = "the body at a cross" end
-  if not found then found, k = touchesAny(hit, body, boxes) tests = tests + k chain = found end
-  if not found then found, k = touchesAny(nearZone, body, D.zones) tests = tests + k why = "the body in a zone" end
-  if not found and g.zones then found, k = touchesAny(nearZone, body, g.zones) tests = tests + k end
-  local zones = {}
+  if movedTouches(b, o, boxes) then return refuse(g, "the body at a cross") end
+  local body, zones = shifted(b, o), {}
   for i, z in ipairs(pose.zones) do
-    if found then break end
-    local zb = shifted(z, o)
-    zones[i] = zb
-    found, why = nearZone(zb, F), "a zone in the block"
-    if not found then found, k = touchesAny(nearZone, zb, D.bodies) tests = tests + k why = "a zone at a body" end
-    if not found then found, k = touchesAny(nearZone, zb, D.boxes) tests = tests + k why = "a zone at a cross" end
-    if not found then found, k = touchesAny(nearZone, zb, boxes) tests = tests + k chain = found end
+    if movedTouches(z, o, boxes, true) then return refuse(g, "a zone at a cross") end
+    zones[i] = shifted(z, o)
   end
-  work(g, tests + 4, "dockFits")
-  if found then return refuse(g, why), not chain end
+  -- a stacked pier stands in its partner's lane: no connection of this dock at one of its free ones, the editor may take that
+  -- one for the snap partner and then refuses the pier
+  for _, p in ipairs(dockSpots(g.dockMacro, { o[1] + pose.pos[1], o[2] + pose.pos[2], o[3] + pose.pos[3] }, pose.rows, pose.conn)) do
+    for _, M in ipairs(g.spots[p] or NONE) do
+      if M.attach and M.attach.kind == "pier" or M.inside then return refuse(g, "a second snap partner"), true end
+    end
+  end
   -- the body and the crosses it needs
   local all = X and body or union(body, shifted(D.crossBox, o))
   for _, b in ipairs(boxes) do all = union(all, b) end
@@ -1618,18 +2249,6 @@ local function stackFits(g, R, body, o)
   return { node = R.node, di = 0, face = fi, pose = R.pose, body = body, all = body, zones = zones, stack = R }
 end
 
--- The places of a dock's connections, the one it hangs by (own) aside, at in grid metres.
-local function dockSpots(macro, at, rows, own)
-  local list = {}
-  for _, c in ipairs(sab.macroConns[macro] or NONE) do
-    if c.name ~= own then
-      local p = sab.geo.rotate(c.pos, rows)
-      list[#list + 1] = spotKey(at[1] + p[1], at[2] + p[2], at[3] + p[3])
-    end
-  end
-  return list
-end
-
 -- The nodes the connections of a pier stacked at pose q face, the one it hangs by (back) aside; nil where a free arm of a
 -- cross meets one: the editor may take that cross for the snap partner, and the lane of the pier beside then refuses the place.
 local function facedNodes(g, macro, q, back)
@@ -1673,7 +2292,9 @@ local function stackOn(g, it)
               local faced = facedNodes(g, macro, q, sp.back)
               local best = faced and stackFits(g, R, shifted(R.box, o), o) or not faced and refuse(g, "a stack at a cross") or nil
               for _, k in ipairs(best and dockSpots(macro, { q.pos.x, q.pos.y, q.pos.z }, q.rows, sp.back.name) or NONE) do
-                if (g.spots[k] or R) ~= R then best = refuse(g, "a second snap partner") end
+                for _, M in ipairs(best and g.spots[k] or NONE) do
+                  if M ~= R then best = refuse(g, "a second snap partner") end
+                end
               end
               if best then
                 best.conn, best.own, best.roll, best.faced, best.at = sp.out.name, sp.back.name, roll, faced, { q.pos.x, q.pos.y, q.pos.z }
@@ -1695,6 +2316,7 @@ end
 local function dockPlace(g, it, own)
   local D = g.dock
   local macro = it.macro
+  g.dockMacro = macro
   local list = D.poses[macro]
   if not list then
     list = poses(g, macro, nil, nil, true)
@@ -1702,66 +2324,79 @@ local function dockPlace(g, it, own)
     D.poses[macro] = list
   end
   local E = g.roomOnly and NONE or entries(g, it.seq or math.huge)
+  local pier = IsMacroClass(macro, "pier")
+  local flat = pier and not grid.pierUpright and grid.Shape() ~= "long"
+  -- the macro's poses on face fi in turn, the first spot with one not refused for good: kept while the face's bound stays
+  local function rank(fi, rk)
+    local fixed, ax, K = D.poseOf[fi] and D.poseOf[fi][macro], axisOf(fi), D.ranks[rk]
+    if K and K.fixed == fixed and K.bound == D.bound and K.w == D.w then return K end
+    local ranked = {}
+    for _, pose in ipairs(list) do
+      if pose.di == fi then
+        local out, b = dockShape(macro, pose, fi), pose.body
+        if not (flat and fi ~= 4 and b.max[2] - b.min[2] > math.max(b.max[1] - b.min[1], b.max[3] - b.min[3])) then
+          ranked[#ranked + 1] = { pose = pose, out = out, thick = b.max[ax] - b.min[ax], i = #ranked }
+        end
+      end
+    end
+    table.sort(ranked, function(a, b)
+      if (a.pose == fixed) ~= (b.pose == fixed) then return a.pose == fixed end
+      if a.out ~= b.out then return a.out > b.out end
+      if a.thick ~= b.thick then return a.thick < b.thick end
+      return a.i < b.i
+    end)
+    K = { fixed = fixed, bound = D.bound, w = D.w, axes = (fi ~= 4 or D.w) and (fi == 4 and { 1, 3 } or { DIRS[fi][1] ~= 0 and 3 or 1 }) or NONE, from = 1, at = spots(g, fi) }
+    -- a pose wider than the face's bound fits no spot of it, another the spots between lo and hi
+    for _, r in ipairs(ranked) do
+      local fits, b = true, r.pose.body
+      r.lo, r.hi = {}, {}
+      for _, i in ipairs(K.axes) do
+        if b.max[i] - b.min[i] - 2 > D.bound.max[i] - D.bound.min[i] then fits = false end
+        r.lo[i], r.hi[i] = (D.bound.min[i] - 1 - b.min[i]) / g.u[i] - 1e-6, (D.bound.max[i] + 1 - b.max[i]) / g.u[i] + 1e-6
+      end
+      if fits then K[#K + 1] = r else refuse(g, "wider than the bound") end
+    end
+    D.ranks[rk] = K
+    return K
+  end
   ---@async
   local function search(rootOnly)
     for _, fi in ipairs(D.faces) do
-      local ranked, fixed, ax = {}, D.poseOf[fi] and D.poseOf[fi][macro], axisOf(fi)
-      for _, pose in ipairs(list) do
-        if pose.di == fi then
-          local out = dockShape(macro, pose, fi)
-          ranked[#ranked + 1] = { pose = pose, out = out, thick = pose.body.max[ax] - pose.body.min[ax], i = #ranked }
-        end
-      end
-      table.sort(ranked, function(a, b)
-        if (a.pose == fixed) ~= (b.pose == fixed) then return a.pose == fixed end
-        if a.out ~= b.out then return a.out > b.out end
-        if a.thick ~= b.thick then return a.thick < b.thick end
-        return a.i < b.i
-      end)
-      local d = DIRS[fi]
-      -- a pose wider than the face's bound fits no spot of it, another the spots between lo and hi
-      local bound = (fi ~= 4 or D.w) and (fi == 4 and { 1, 3 } or { DIRS[fi][1] ~= 0 and 3 or 1 }) or NONE
-      if bound[1] then
-        local B, kept = D.bound, {}
-        for _, r in ipairs(ranked) do
-          local fits, b = true, r.pose.body
-          r.lo, r.hi = {}, {}
-          for _, i in ipairs(bound) do
-            if b.max[i] - b.min[i] - 2 > B.max[i] - B.min[i] then fits = false end
-            r.lo[i], r.hi[i] = (B.min[i] - 1 - b.min[i]) / g.u[i] - 1e-6, (B.max[i] + 1 - b.max[i]) / g.u[i] + 1e-6
-          end
-          if fits then kept[#kept + 1] = r else refuse(g, "wider than the bound") end
-        end
-        ranked = kept
-      end
-      local at = rootOnly and { D.c } or spots(g, fi)
-      local resume, rk = not rootOnly and not D.reserved and D.resume, macro .. fi
+      local rk = macro .. fi
+      local ranked, d = rank(fi, rk), DIRS[fi]
+      local bound, at = ranked.axes, rootOnly and { D.c } or ranked.at
+      local resume = not rootOnly and not D.reserved and D.resume
       -- the places refused for good: a layout only gains bodies and zones
       local dead = D.dead[rk] or {}
       D.dead[rk] = dead
-      for s = resume and resume[rk] or 1, #at do
+      for s = rootOnly and 1 or math.max(resume and resume[rk] or 1, ranked.from), #at do
         local n = at[s]
         if not (D.reserved and fi == 4 and n[1] == D.c[1] and n[3] == D.c[3]) then
-          work(g, #ranked, "dockSpot")
-          for _, r in ipairs(ranked) do
+          local tests, open = #ranked, false
+          for i = 1, #ranked do
+            local r = ranked[i]
             local id = (r.pose.no * 256 + n[1]) * 256 + n[3]
             local k = dead[id] and DOCK_REACH or 0
-            for _, i in ipairs(bound) do
-              if n[i] < r.lo[i] or n[i] > r.hi[i] then k = DOCK_REACH end
+            for _, a in ipairs(bound) do
+              if n[a] < r.lo[a] or n[a] > r.hi[a] then k = DOCK_REACH end
             end
             if k == 0 then
-              work(g, 4, "dockSpot")
-              k = depthOf(g, fi, n, r.pose)
+              tests = tests + 4
+              k = depthOf(g, fi, n, r.pose, pier and fi == 4)
+              dead[id] = k >= DOCK_REACH or nil
             end
             if k < DOCK_REACH then
               local best, stays = dockFits(g, fi, n, { n[1] + k * d[1], n[2] + k * d[2], n[3] + k * d[3] }, r.pose, E)
-              dead[id] = stays
+              dead[id], open = stays, open or not stays
               if best then
+                work(g, math.floor(tests / 2), "dockSpot")
                 if resume then resume[rk] = s end
                 return best
               end
             end
           end
+          work(g, math.floor(tests / 2), "dockSpot")
+          if not open and not rootOnly and s == ranked.from then ranked.from = s + 1 end
         end
       end
       if resume then resume[rk] = #at + 1 end
@@ -1783,7 +2418,7 @@ local function dockPlace(g, it, own)
     sab.Debug("grid: %s has no pose under the root, it docks as the others", macro)
   end
   local h = g.hints and g.hints[it]
-  if IsMacroClass(macro, "pier") and not (own and not h.stack) then
+  if pier and not (own and not h.stack) then
     local best = stackOn(g, it)
     if best or own then return best end
   end
@@ -1810,14 +2445,22 @@ end
 -- Dock rec joins the docks: at in grid metres, hung by its connection own.
 local function addDock(g, rec, at, own)
   rec.at = at
-  for _, k in ipairs(dockSpots(rec.item.macro, at, rec.pose.rows, own)) do g.spots[k] = rec end
+  for _, k in ipairs(dockSpots(rec.item.macro, at, rec.pose.rows, own)) do addSpot(g, k, rec) end
   g.docks[#g.docks + 1] = rec
 end
 
 -- The chosen place joins the tree: new crosses from the tree outward, the dock on the last one.
 ---@async
 local function dockCommit(g, rec, best)
-  local D, it = g.dock, rec.item
+  local D, it, u = g.dock, rec.item, g.u
+  -- the nodes round its body and its crosses, down from the entry
+  local lo, hi, e = {}, {}, best.entry
+  local top = e and (e.ref.cross or e.ref.port).node
+  for i = 1, 3 do
+    lo[i], hi[i] = math.floor(best.all.min[i] / u[i] - 0.5), math.ceil(best.all.max[i] / u[i] + 0.5)
+    if top then lo[i], hi[i] = math.min(lo[i], top[i], e.node[i]), math.max(hi[i], top[i], e.node[i]) end
+  end
+  changed(g, lo, hi)
   if best.stack then
     local R = best.stack
     R.used[best.conn] = true
@@ -1835,22 +2478,21 @@ local function dockCommit(g, rec, best)
   -- an entry's column: block crosses from the tree down to floor 0
   ---@type table<string, table>
   local column = {}
-  local e = best.entry
   for i, n in ipairs(e and e.column or NONE) do
     local parent
     if i > 1 then
       local P = column[nkey(e.column[i - 1])]
-      P.arms[4] = true
+      takeArm(g, P, 4)
       parent = { kind = "cross", cross = P, di = 4 }
     elseif e.ref.kind == "port" then
-      e.ref.port.used = true
+      takePort(g, e.ref.port)
       parent = { kind = "port", module = e.ref.module, port = e.ref.port }
     else
-      e.ref.cross.arms[4] = true
+      takeArm(g, e.ref.cross, 4)
       parent = { kind = "cross", cross = e.ref.cross, di = 4 }
     end
     local Y = addCross(g, n, parent)
-    Y.arms[3] = true
+    takeArm(g, Y, 3)
     column[nkey(n)] = Y
     D.newCrosses = D.newCrosses + 1
   end
@@ -1865,21 +2507,21 @@ local function dockCommit(g, rec, best)
       local ref = best.from[nkey(n)]
       local parent
       if ref.kind == "port" then
-        ref.port.used = true
+        takePort(g, ref.port)
         parent = { kind = "port", module = ref.module, port = ref.port }
       else
         local P = ref.kind == "cross" and ref.cross or column[nkey(ref.node)] or D.crosses[nkey(ref.node)]
-        P.arms[ref.di] = true
+        takeArm(g, P, ref.di)
         parent = { kind = "cross", cross = P, di = ref.di }
       end
       X = addOutsideCross(g, n, parent)
-      X.arms[OPPOSITE[ref.di]] = true
+      takeArm(g, X, OPPOSITE[ref.di])
     end
     D.newCrosses = D.newCrosses + #best.path
   end
   -- dockRoom's pass hangs a dock on no cross
   if X then
-    X.arms[best.di] = true
+    takeArm(g, X, best.di)
     X.modules = X.modules + 1
     rec.attach = { kind = "cross", cross = X, di = best.di }
   end
@@ -1901,7 +2543,7 @@ local function dockCommit(g, rec, best)
     g.rootPier = { item = it, pose = best.pose, body = best.body }
     if X then rootAt(g, X) end
   end
-  local n, p, u = best.node, best.pose.pos, g.u
+  local n, p = best.node, best.pose.pos
   addDock(g, rec, { n[1] * u[1] + p[1], n[2] * u[2] + p[2], n[3] * u[3] + p[3] }, best.pose.conn)
 end
 
@@ -1921,6 +2563,7 @@ local function dockState(g, kit)
       local b = shifted(D.crossBox, { v.node[1] * u[1], v.node[2] * u[2], v.node[3] * u[3] })
       -- nothing hangs on it (yet): emit leaves it out, the plot needs no room for it
       b.bare = v.spine and not (g.onChain or NONE)[v]
+      b.fixed = v.spine == true or v == g.root or v.parent.kind == "existing"
       S.solid[#S.solid + 1] = b
     end
   end
@@ -2050,28 +2693,6 @@ local function openAbove(g)
   return g.open
 end
 
--- place() at the shortest path limit whose best place keeps the block's top.
----@async
-local function placeShort(g, rec)
-  local cap = g.maxPath
-  if g.short and cap > 1 and cap <= MAX_PATH and (g.root or g.seeded) then
-    for p = 1, cap - 1 do
-      g.maxPath = p
-      local best = place(g, rec)
-      g.maxPath = cap
-      if best then
-        local top = math.floor((g.R * best.node[2] + best.pose.hi[2]) / g.R)
-        for _, step in ipairs(best.path or NONE) do top = math.max(top, step[1][2]) end
-        if top <= g.top then
-          g.shortHits = g.shortHits + 1
-          return best
-        end
-      end
-    end
-  end
-  return place(g, rec)
-end
-
 -- Lowest floor first; a placement that closes the way up is banned and the next best taken. A failure
 -- leaves the floor where it was.
 ---@async
@@ -2082,7 +2703,7 @@ local function findUnder(g, rec)
   local floor = g.floor
   local checked = false
   while true do
-    local best = placeShort(g, rec)
+    local best = place(g, rec, false, g.short)
     if best then
       phase("access")
       if keepsAccess(g, best) or not openAbove(g) then
@@ -2093,7 +2714,7 @@ local function findUnder(g, rec)
       rec.banned[best.pose] = rec.banned[best.pose] or {}
       rec.banned[best.pose][k] = true
       g.banned = g.banned + 1
-    elseif not checked and not place(g, rec, true) then
+    elseif not checked and not place(g, rec, true, nil, true) then
       -- no place in any band the loop would reach
       g.floor = floor
       return nil
@@ -2126,6 +2747,687 @@ local function findPlace(g, rec)
       return nil
     end
     g.lid, g.lidRises = g.lid + 1, g.lidRises + 1
+  end
+end
+
+-- The connectors emit places: the new crosses and struts on the chain of a module or a dock, the root included; a
+-- spine cross nothing hangs on stays out. Their number, the entries of every chain.
+local function chainConnectors(g)
+  local seen, n = {}, 0
+  local walkModule
+  local function walkCross(X)
+    while X and not seen[X] do
+      seen[X] = true
+      local par = X.parent
+      if par.kind ~= "existing" then n = n + 1 + #(par.struts or {}) end
+      if par.kind ~= "cross" and par.module then walkModule(par.module) end
+      X = par.kind == "cross" and par.cross or nil
+    end
+  end
+  walkModule = function(M)
+    local a = M and not seen[M] and M.attach
+    if not a then return end
+    seen[M] = true
+    if a.kind == "cross" then walkCross(a.cross) else walkModule(a.rec or a.module) end
+  end
+  for _, list in ipairs({ g.modules, g.docks }) do
+    for _, M in ipairs(list) do walkModule(M) end
+  end
+  walkCross(g.root)
+  return n, seen
+end
+
+-- What a plot of these km per axis counts for: its km3, more the further it is from a cube; past the limit nothing is built.
+local function plotCount(x, y, z)
+  if math.max(x, y, z) > sab.maxPlotKm then return math.huge end
+  return x * y * z * (1 + (grid.baseCube[grid.Shape()] or 0) * (math.max(x, y, z) / math.max(math.min(x, y, z), 1) - 1))
+end
+
+-- The plot's km per axis round a layout's box: a new station finds its place in the plot, a standing one counts from its position,
+-- a detached grid stands a cell off the station, on the x or z side that counts least (a pier's lane goes down).
+local function plotKm(run, u, S, box)
+  local km = {}
+  if not (run.detached and run.standing) then
+    for i = 1, 3 do km[i] = S and kmOf(box.max[i]) + kmOf(-box.min[i]) or kmOf(box.max[i] - box.min[i] + 10) end
+    return km
+  end
+  local st, least = run.standing, nil
+  for axis = 1, 3, 2 do
+    for side = -1, 1, 2 do
+      local n = {}
+      for i = 1, 3 do
+        local half, at = (box.max[i] - box.min[i]) / 2, (st.min[i] + st.max[i]) / 2
+        if i == axis then at = side > 0 and st.max[i] + u[i] + half or st.min[i] - u[i] - half end
+        n[i] = kmOf(math.max(st.max[i], at + half)) + kmOf(-math.min(st.min[i], at - half))
+      end
+      local count = plotCount(n[1], n[2], n[3])
+      if not least or count < least then km, least = n, count end
+    end
+  end
+  return km
+end
+
+-- *** closing ***
+-- A layout that stands a little past a whole kilometre of plot is closed up: the walls and the lid of the block move in to the next
+-- lower kilometre, what stood past them comes out and finds a place within. One without a place takes that of others, which
+-- look for a new one in their turn. A layout is only ever replaced by one worth more.
+local tighten
+do
+  -- the places looked at whose bodies would have to leave; how much heavier a module gets each time it had to
+  local FOUND, OUST_AGAIN = 12, 3
+
+  -- Cross X out while nothing hangs on it, then the one it hung on; those in stay are kept, log lists the others.
+  local function prune(g, X, stay, log)
+    local R = g.R
+    while X and X ~= g.root and X.modules == 0 and not (X.spine or X.outside or X.parent.kind == "existing") and not stay[X] and g.crosses[X.key] do
+      local par, arms, n = X.parent, 0, X.node
+      for _ in pairs(X.arms) do arms = arms + 1 end
+      if arms > (par.kind == "cross" and 1 or 0) then return end
+      g.crosses[X.key], g.occ[X.key], g.listN, log[#log + 1] = nil, nil, nil, X
+      for x = R * n[1], R * n[1] + R - 1 do
+        for y = R * n[2], R * n[2] + R - 1 do
+          for z = R * n[3], R * n[3] + R - 1 do g.focc[fkey(g, x, y, z)] = nil end
+        end
+      end
+      for s = 1, 2 do markDirty(g, s, R * n[1], R * n[2], R * n[3], R * n[2] + R - 1, R * n[1] + R - 1, R * n[3] + R - 1) end
+      if par.kind == "port" then par.port.used = nil else par.cross.arms[par.di] = nil end
+      X = par.kind == "cross" and par.cross or nil
+    end
+  end
+
+  -- Module rec out of the layout, as if it had never been placed; its place, as commit takes it.
+  local function takeOut(g, rec, stay, log)
+    local node, pose, at, R, u = rec.node, rec.pose, rec.attach, g.R, g.u
+    local f = { R * node[1], R * node[2], R * node[3] }
+    for _, off in ipairs(pose.cells) do g.focc[fkey(g, f[1] + off[1], f[2] + off[2], f[3] + off[3])] = nil end
+    markDirty(g, 1, f[1] + pose.lo[1], f[2] + pose.lo[2], f[3] + pose.lo[3], f[2] + pose.hi[2], f[1] + pose.hi[1], f[3] + pose.hi[3])
+    for _, off in ipairs(pose.ccells) do
+      local x, y, z = node[1] + off[1], node[2] + off[2], node[3] + off[3]
+      local k, other = key(g, x, y, z), nil
+      if g.occ[k] == rec then
+        -- another body may stand in the rest of the cross cell
+        for i = R * x, R * x + R - 1 do
+          for j = R * y, R * y + R - 1 do
+            for l = R * z, R * z + R - 1 do other = other or g.focc[fkey(g, i, j, l)] end
+          end
+        end
+        g.occ[k] = other
+      end
+    end
+    for x = math.max(0, rec.t0[1]), math.min(g.sx - 1, rec.t1[1]) do
+      for y = math.max(0, rec.t0[2]), rec.t1[2] do
+        for z = math.max(0, rec.t0[3]), math.min(g.sz - 1, rec.t1[3]) do
+          local k = key(g, x, y, z)
+          if not rec.own[k] then g.touched[k] = g.touched[k] > 1 and g.touched[k] - 1 or nil end
+        end
+      end
+    end
+    for x = math.max(0, f[1] + pose.ftlo[1]), math.min(g.fx - 1, f[1] + pose.fthi[1]) do
+      for y = math.max(0, f[2] + pose.ftlo[2]), f[2] + pose.fthi[2] do
+        for z = math.max(0, f[3] + pose.ftlo[3]), math.min(g.fz - 1, f[3] + pose.fthi[3]) do
+          local k = fkey(g, x, y, z)
+          local L = g.lean[k]
+          for i = L and #L or 0, 1, -1 do
+            if L[i] == rec then table.remove(L, i) end
+          end
+          if L then
+            g.lean[k] = L[1] and L or nil
+            markDirty(g, 3, x, y, z)
+          end
+        end
+      end
+    end
+    for _, port in ipairs(rec.ports) do
+      local L = g.portAt[key(g, port.node[1], port.node[2], port.node[3])]
+      for i = #L, 1, -1 do
+        if L[i] == port then table.remove(L, i) end
+      end
+    end
+    for _, q in ipairs(pose.odd) do
+      local k = spotKey(node[1] * u[1] + q[1], node[2] * u[2] + q[2], node[3] * u[3] + q[3])
+      local L = g.spots[k]
+      for i = #L, 1, -1 do
+        if L[i] == rec then table.remove(L, i) end
+      end
+      if not L[1] then g.spots[k] = nil end
+    end
+    for _, list in ipairs({ g.modules, g.dock.bodies }) do
+      for i = #list, 1, -1 do
+        if list[i] == rec or list[i] == rec.box then table.remove(list, i) end
+      end
+    end
+    if at.kind == "port" then
+      at.port.used = nil
+    else
+      at.cross.arms[at.di], at.cross.modules = nil, at.cross.modules - 1
+      prune(g, at.cross, stay, log)
+    end
+    rec.attach, rec.banned = nil, {}
+    local held = {}
+    for _, ports in ipairs({ rec.ports, rec.outPorts }) do
+      for _, pt in ipairs(ports) do held[pt.name] = pt end
+    end
+    return { rec = rec, node = node, pose = pose, kind = at.kind, cross = at.cross, module = at.module, port = at.port, di = at.di, ports = held }
+  end
+
+  -- What takeOut and prune took out goes back, the last first.
+  ---@async
+  local function putBack(g, was, log)
+    local R = g.R
+    for i = #log, 1, -1 do
+      local X = log[i]
+      local n, par = X.node, X.parent
+      g.crosses[X.key], g.occ[X.key], g.listN = X, X, nil
+      for x = R * n[1], R * n[1] + R - 1 do
+        for y = R * n[2], R * n[2] + R - 1 do
+          for z = R * n[3], R * n[3] + R - 1 do g.focc[fkey(g, x, y, z)] = X end
+        end
+      end
+      for s = 1, 2 do markDirty(g, s, R * n[1], R * n[2], R * n[3], R * n[2] + R - 1, R * n[1] + R - 1, R * n[3] + R - 1) end
+      if par.kind == "port" then par.port.used = true else par.cross.arms[par.di] = true end
+    end
+    for i = #was, 1, -1 do commit(g, was[i].rec, was[i]) end
+  end
+
+  -- What the searches keep holds while a layout only gains bodies: after some came out nothing is known any more.
+  local function forget(g)
+    g.memory, g.cells, g.changes, g.listN, g.climb, g.fullTo = {}, {}, { n = 0 }, nil, nil, nil
+    for _, X in pairs(g.crosses) do X.shut = nil end
+    local D = g.dock
+    D.nodes, D.dead, D.ranks = {}, {}, {}
+    g.floorOf, g.floor, g.commits = {}, 0, g.commits + 1
+  end
+
+  -- After modules came out: the top floor, the sums, every search from the start.
+  ---@async
+  local function settle(g)
+    g.top = g.seedTop
+    for _, X in pairs(g.crosses) do g.top = math.max(g.top, X.node[2]) end
+    for _, M in ipairs(g.modules) do
+      if not M.existing then g.top = math.max(g.top, M.node[2] + math.floor(M.pose.hi[2] / g.R)) end
+    end
+    forget(g)
+    rebuildSums(g)
+  end
+
+  -- The modules, docks and crosses that hang on each module and cross.
+  ---@async
+  local function kidsOf(g)
+    local kids, n = {}, 0
+    for _, list in ipairs({ g.modules, g.docks, g.crosses }) do
+      for _, C in pairs(list) do
+        local a = C.attach or C.parent
+        local P = a and (a.cross or a.module or a.rec)
+        if P then
+          kids[P] = kids[P] or {}
+          table.insert(kids[P], C)
+        end
+        n = n + 1
+      end
+    end
+    work(g, n, "close")
+    return kids
+  end
+
+  -- T and all that hangs on it, T first; nil when something of it has to stay: a dock, a standing body, the root's column.
+  local function hangers(g, kids, T)
+    local list, i = { T }, 1
+    while list[i] do
+      local P = list[i]
+      if P.existing or P.dock or P == g.root or P.outside or P.spine or P.parent and P.parent.kind == "existing" then return nil end
+      for _, C in ipairs(kids[P] or NONE) do list[#list + 1] = C end
+      i = i + 1
+    end
+    return list
+  end
+
+  -- The places for rec under the lid others have to leave for, the least volume first: each with what comes out (out), what the place
+  -- hangs on (stay).
+  ---@async
+  local function fitIn(g, rec)
+    local R, fx, fz, lid, seq, found, K, most, tests = g.R, g.fx, g.fz, g.R * g.lid, rec.item.seq or math.huge, {}, byArm(g, rec.poses), math.huge, 0
+    -- arm di of node: X its cross, or M and pt the module and its port, else cost new crosses away over the flood F
+    ---@async
+    local function consider(node, di, cost, X, M, pt, F)
+      local A, ox, oy, oz = K[di], R * node[1], R * node[2], R * node[3]
+      local c = A and A.core
+      tests = tests + 1
+      if tests > 500 then
+        work(g, tests, "fitIn")
+        tests = 0
+      end
+      -- the cells all its poses take are more than any of the places found needs
+      if not A or c and most < math.huge and cost + boxSum(g, math.max(0, ox + c[1][1]), math.min(fx - 1, ox + c[2][1]), math.max(0, oy + c[1][2]), oy + c[2][2],
+            math.max(0, oz + c[1][3]), math.min(fz - 1, oz + c[2][3])) >= most then return end
+      for i = 1, #A do
+        local pose = A[i]
+        local lo, hi = pose.lo, pose.hi
+        local x0, x1, y0, y1, z0, z1 = ox + lo[1], ox + hi[1], oy + lo[2], oy + hi[2], oz + lo[3], oz + hi[3]
+        if x0 >= 0 and z0 >= 0 and y0 >= 0 and x1 < fx and z1 < fz and y1 < lid and not (pose.wrap and pt) then
+          tests = tests + 1
+          local taken = boxSum(g, x0, x1, y0, y1, z0, z1)
+          if pose.wrap and taken > 0 then
+            taken = taken - boxSum(g, math.max(x0, ox), math.min(x1, ox + R - 1), math.max(y0, oy), math.min(y1, oy + R - 1), math.max(z0, oz), math.min(z1, oz + R - 1), g.csums)
+          end
+          if taken + cost < most then
+            local path = F and pathOf(g, F, node)
+            -- a body in the way may leave, nothing else changes
+            local yields = taken > 0 or not evaluate(g, node, pose, cost, path, M) and (g.refusal == "boxes meet" or g.refusal == "a cross in the box")
+            for k = 2, path and #path or 0 do
+              local n = path[k][1]
+              if inBox(n[1] - node[1], n[2] - node[2], n[3] - node[3], pose.tlo[1], pose.thi[1], pose.tlo[2], pose.thi[2], pose.tlo[3], pose.thi[3]) then yields = false end
+            end
+            if yields then
+              local e, k = { score = taken + cost, kind = X and "cross" or pt and "port" or "new", node = node, di = di, pose = pose, cost = cost, cells = { x0, x1, y0, y1, z0, z1 },
+                path = path, cross = X, module = M, port = pt }, #found + 1
+              while k > 1 and found[k - 1].score > e.score do
+                found[k] = found[k - 1]
+                k = k - 1
+              end
+              found[k], found[FOUND + 1] = e, nil
+              most = found[FOUND] and found[FOUND].score or most
+            end
+          end
+        end
+      end
+    end
+    for _, X in pairs(g.crosses) do
+      if not X.outside and (X.seq or 0) <= seq then
+        for di = 1, 6 do
+          if not X.arms[di] then consider(X.node, di, 0, X) end
+        end
+      end
+    end
+    for _, M in ipairs(g.modules) do
+      for _, pt in ipairs((M.seq or 0) <= seq and M.ports or NONE) do
+        local n, d = pt.node, DIRS[pt.di]
+        if not pt.used then consider({ n[1] - d[1], n[2] - d[2], n[3] - d[3] }, pt.di, 0, nil, M, pt) end
+      end
+    end
+    local F = flood(g, 0, g.lid, seq)
+    deepen(g, F, g.sx + g.sz + g.tallest)
+    for d = 1, F.reach do
+      if d >= most then break end
+      for i = F.first[d], F.first[d + 1] - 1 do
+        local node, back = { F.x[i], F.y[i], F.z[i] }, OPPOSITE[F.from[F.k[i]]]
+        for di = 1, 6 do
+          if di ~= back then consider(node, di, d, nil, nil, nil, F) end
+        end
+      end
+    end
+    work(g, tests, "fitIn")
+    local kids, ranked = kidsOf(g), {}
+    for _, e in ipairs(found) do
+      local out, seen, stay, volume = {}, {}, {}, 0
+      local a = e.path and e.path[#e.path][2] or e
+      while a do
+        local P = a.cross or a.module
+        if P then stay[P] = true end
+        a = P and (P.parent or P.attach)
+      end
+      local function leave(T)
+        if not out or seen[T] or T == e.cross then return end
+        for _, C in ipairs(hangers(g, kids, T) or { g.root }) do
+          if C == g.root or stay[C] then
+            out = nil
+            return
+          elseif not seen[C] then
+            seen[C], out[#out + 1] = true, C
+            -- one that had to leave before weighs more: no two take each other's place in turn
+            volume = volume + (C.item and C.volume * (1 + OUST_AGAIN * (C.ousted or 0)) or 0)
+          end
+        end
+      end
+      local c, b, u, m = e.cells, e.pose.box, g.u, 2 * LEAN
+      for x = c[1], c[2] do
+        for y = c[3], c[4] do
+          for z = c[5], c[6] do
+            local M = g.focc[fkey(g, x, y, z)]
+            if M then leave(M) end
+          end
+        end
+      end
+      local x, y, z = e.node[1] * u[1], e.node[2] * u[2], e.node[3] * u[3]
+      for _, M in ipairs(g.modules) do
+        if meets(M, e.module, b.min[1] + x + m, b.max[1] + x - m, b.min[2] + y + m, b.max[2] + y - m, b.min[3] + z + m, b.max[3] + z - m) then leave(M) end
+      end
+      for _, X in pairs(g.crosses) do
+        local n = X.node
+        if not X.outside and inBox(n[1] - e.node[1], n[2] - e.node[2], n[3] - e.node[3], e.pose.tlo[1], e.pose.thi[1], e.pose.tlo[2], e.pose.thi[2], e.pose.tlo[3], e.pose.thi[3]) then leave(X) end
+      end
+      work(g, 20, "fitIn")
+      if out and out[1] then
+        e.out, e.stay, e.volume = out, stay, volume + e.cost / 2
+        ranked[#ranked + 1] = e
+      end
+    end
+    table.sort(ranked, function(p, q)
+      if p.volume ~= q.volume then return p.volume < q.volume end
+      return p.score < q.score
+    end)
+    return ranked
+  end
+
+  -- The work units of a layout so far.
+  local function unitsOf(g)
+    local n = 0
+    for _, list in ipairs({ g.workBy, g.workTotal }) do
+      for _, units in pairs(list) do n = n + units end
+    end
+    return n
+  end
+
+  -- Every module of the list out into places under the lid, the largest first; false when one is left without. ousts: how often one may
+  -- take the place of others; most: the layout's work units to give up at.
+  ---@async
+  local function refill(g, out, ousts, most)
+    local count, least, since = 0, math.huge, 0
+    while out[1] do
+      table.sort(out, function(a, b)
+        if a.volume ~= b.volume then return a.volume > b.volume end
+        return a.item.seq < b.item.seq
+      end)
+      local rec = table.remove(out, 1)
+      g.floor = 0
+      local best = place(g, rec, false, g.short)
+      if not best then
+        -- on a path of any length
+        g.maxPath = g.sx + g.sz + g.tallest
+        best = place(g, rec, true)
+        g.maxPath = MAX_PATH
+      end
+      if not best then
+        local ranked = fitIn(g, rec)
+        count = count + 1
+        for _, e in ipairs(count <= ousts and since < grid.closePatience and not (most and unitsOf(g) > most) and ranked or NONE) do
+          local was, log = {}, {}
+          for i = #e.out, 1, -1 do
+            if e.out[i].item then was[#was + 1] = takeOut(g, e.out[i], e.stay, log) end
+          end
+          rebuildSums(g)
+          -- the new path's cells may meet no free connection that came free
+          local open = true
+          for _, step in ipairs(e.path or NONE) do
+            local n, ref = step[1], step[2]
+            for di = 1, 6 do
+              if di ~= OPPOSITE[ref.kind == "port" and ref.port.di or ref.di] and faceTaken(g, n[1], n[2], n[3], di) then open = false end
+            end
+          end
+          if open and evaluate(g, e.node, e.pose, e.cost, e.path, e.module) then
+            best = e
+            for i = #was, 1, -1 do
+              local M = was[i].rec
+              out[#out + 1], M.ousted = M, (M.ousted or 0) + 1
+            end
+            settle(g)
+            break
+          end
+          putBack(g, was, log)
+        end
+        if not best then
+          out[#out + 1] = rec
+          return false
+        end
+        local waiting = 0
+        for _, M in ipairs(out) do waiting = waiting + M.volume end
+        since = waiting < least and 0 or since + 1
+        least = math.min(least, waiting)
+      end
+      commit(g, rec, best)
+    end
+    return true
+  end
+
+  local STATE, LISTS = { "focc", "occ", "touched", "crosses" }, { "lean", "portAt", "spots" }
+  -- A layout's state, for restore.
+  ---@async
+  local function snapshot(g)
+    local S, n = { recs = {}, arms = {}, top = g.top, lid = g.lid, within = g.within, laneTop = g.laneTop }, 0
+    local function copy(t)
+      local c = {}
+      for k, v in pairs(t) do
+        c[k] = v
+        n = n + 1
+      end
+      return c
+    end
+    for _, name in ipairs(STATE) do S[name] = copy(g[name]) end
+    for _, name in ipairs(LISTS) do
+      S[name] = {}
+      for k, v in pairs(g[name]) do S[name][k] = copy(v) end
+    end
+    for _, X in pairs(g.crosses) do S.arms[X] = { copy(X.arms), X.modules } end
+    for _, M in ipairs(g.modules) do
+      local used = {}
+      for _, list in ipairs({ M.ports, M.outPorts }) do
+        for _, pt in ipairs(list) do used[pt] = pt.used or false end
+      end
+      S.recs[M] = { M.attach, M.pose, M.node, M.seq, M.box, M.ports, M.outPorts, M.own, M.t0, M.t1, M.inside, used }
+    end
+    S.modules, S.bodies = copy(g.modules), copy(g.dock.bodies)
+    work(g, math.ceil(n / 10), "close")
+    return S
+  end
+
+  local function restore(g, S)
+    for _, list in ipairs({ STATE, LISTS }) do
+      for _, name in ipairs(list) do g[name] = S[name] end
+    end
+    for X, a in pairs(S.arms) do X.arms, X.modules = a[1], a[2] end
+    for M, r in pairs(S.recs) do
+      M.attach, M.pose, M.node, M.seq, M.box, M.ports, M.outPorts, M.own, M.t0, M.t1, M.inside = unpack(r, 1, 11)
+      for pt, used in pairs(r[12]) do pt.used = used or nil end
+    end
+    g.modules, g.dock.bodies, g.top, g.lid, g.within, g.laneTop = S.modules, S.bodies, S.top, S.lid, S.within, S.laneTop
+    -- the sums anew with the next change
+    g.sums = nil
+    forget(g)
+  end
+
+  -- Modules on crosses of their own move to a free arm or connection, or to where fewer new ones do. The crosses saved.
+  ---@async
+  local function tidy(g)
+    local list, saved = {}, 0
+    for _, M in ipairs(g.modules) do
+      if not M.existing and M.attach.kind == "cross" then list[#list + 1] = M end
+    end
+    table.sort(list, function(a, b)
+      if a.volume ~= b.volume then return a.volume < b.volume end
+      return a.item.seq < b.item.seq
+    end)
+    for _, M in ipairs(list) do
+      local X, own, free = M.attach.cross, {}, true
+      for _, ports in ipairs({ M.ports, M.outPorts }) do
+        for _, pt in ipairs(ports) do free = free and not pt.used end
+      end
+      -- the crosses that go with it
+      while free and X and X ~= g.root and X.modules == (own[1] and 0 or 1) and not (X.spine or X.outside or X.parent.kind == "existing") do
+        local arms = X.parent.kind == "cross" and -2 or -1
+        for _ in pairs(X.arms) do arms = arms + 1 end
+        if arms > 0 then break end
+        own[#own + 1], X = X, X.parent.cross
+      end
+      if own[1] then
+        -- the search takes its body for standing, its crosses and connections for gone
+        local at
+        for i, C in ipairs(g.modules) do at = C == M and i or at end
+        table.remove(g.modules, at)
+        local function show(on)
+          for _, C in ipairs(own) do
+            g.crosses[C.key] = on and C or nil
+            for di = 0, 6 do stale(g, C.node, di) end
+            changed(g, C.node, C.node)
+          end
+          g.listN = nil
+        end
+        show(false)
+        -- a path of no crosses: free arms and connections alone
+        g.maxPath = #own - 1
+        local best = place(g, M, true)
+        g.maxPath = MAX_PATH
+        show(true)
+        table.insert(g.modules, at, M)
+        local cost = best and (best.kind == "new" and #best.path or 0)
+        if cost and cost < #own then
+          local log = {}
+          local was = takeOut(g, M, NONE, log)
+          settle(g)
+          if evaluate(g, best.node, best.pose, cost, best.path, best.module) then
+            commit(g, M, best)
+            saved = saved + #own - cost
+          else
+            putBack(g, { was }, log)
+          end
+        end
+      end
+    end
+    return saved
+  end
+
+  -- A body in the cells past the block's walls.
+  local WALL = { existing = true }
+  local function wallIn(g, a, from, to)
+    local lo, hi, R = { 0, 0, 0 }, { g.fx - 1, math.ceil(g.R * g.lid) - 1, g.fz - 1 }, g.R
+    lo[a], hi[a] = from, to
+    for x = lo[1], hi[1] do
+      for y = lo[2], hi[2] do
+        for z = lo[3], hi[3] do
+          local k, c = fkey(g, x, y, z), key(g, math.floor(x / R), math.floor(y / R), math.floor(z / R))
+          g.focc[k], g.occ[c] = g.focc[k] or WALL, g.occ[c] or WALL
+        end
+      end
+    end
+    markDirty(g, 1, lo[1], lo[2], lo[3], hi[2], hi[1], hi[3])
+  end
+
+  -- What a layout counts for with its connectors, its plot count, box and km per axis, and the box of what cannot move.
+  ---@async
+  local function measure(g, run)
+    local kit, S = run.kit, run.seed
+    local _, undo = compress(g, kit)
+    local n
+    n, g.onChain = chainConnectors(g)
+    undo()
+    g.origin = g.origin or { 0, 0, 0 }
+    local D = dockState(g, kit)
+    local M, own = { box = layoutBox(D), shift = D.shift }, {}
+    for _, rec in ipairs(g.modules) do own[rec.box] = not rec.existing end
+    for _, list in ipairs({ D.solid, D.bodies }) do
+      for _, b in ipairs(list) do
+        if not own[b] and not b.bare and b.fixed ~= false then M.fixed = M.fixed and union(M.fixed, b) or b end
+      end
+    end
+    M.fixed = M.fixed and shifted(M.fixed, D.shift)
+    M.km = plotKm(run, kit.cell, S, M.box)
+    M.count = plotCount(M.km[1], M.km[2], M.km[3])
+    M.worth = M.count + n * grid.connectorKm3
+    work(g, #D.solid + #D.bodies, "close")
+    return M
+  end
+
+  -- The moves that save a kilometre on axis a from side s (1 the low, 2 the high one): { a, s, to, count, fill }, to the last occupancy cell
+  -- left open there, fill the share of the cells modules and crosses then take; nil when nothing is saved.
+  local function inward(g, run, M, a, s, cells)
+    local u, R, open = g.u, g.R, g.within
+    local to, km = open[s][a], nil
+    repeat
+      to = to + (s == 1 and 1 or -1)
+      local face = ((s == 1 and to or to + 1) / R - 0.5) * u[a] + M.shift[a]
+      if s == 1 and face > M.fixed.min[a] + 1 or s == 2 and face < M.fixed.max[a] - 1 then return nil end
+      -- a body may reach EPS out of its cells
+      local b = shifted(M.box, { 0, 0, 0 })
+      if s == 1 then b.min[a] = math.max(b.min[a], face - EPS * u[a] / R) else b.max[a] = math.min(b.max[a], face + EPS * u[a] / R) end
+      km = plotKm(run, u, run.seed, b)
+    until km[a] < M.km[a]
+    local room, count = 1, plotCount(km[1], km[2], km[3])
+    for i = 1, 3 do room = room * (i == a and math.abs(open[3 - s][i] - to) + 1 or open[2][i] - open[1][i] + 1) end
+    return count < M.count and { a = a, s = s, to = to, count = count, fill = cells / room } or nil
+  end
+
+  -- Closes a finished layout up and saves it connectors.
+  ---@async
+  function tighten(g, run)
+    local R, M, tried, before = g.R, measure(g, run), {}, unitsOf(g)
+    if not M.fixed then return end
+    -- the cells a layout may take without a kilometre more: the whole base, up to the top the plot has room for
+    local top = R * (g.top + 1) - 1
+    while plotKm(run, g.u, run.seed, union(M.box, { min = M.box.min, max = { M.box.max[1], ((top + 2) / R - 0.5 + EPS / R) * g.u[2] + M.shift[2], M.box.max[3] } }))[2] <= M.km[2] do top = top + 1 end
+    g.within = { { 0, 0, 0 }, { g.fx - 1, top, g.fz - 1 } }
+    while grid.close do
+      local cells, moves = 0, {}
+      for _, rec in ipairs(g.modules) do cells = cells + (rec.pose.count or 0) end
+      for _, X in pairs(g.crosses) do cells = cells + (X.outside and 0 or R * R * R) end
+      for i, e in ipairs({ { 2, 2 }, { 1, 2 }, { 1, 1 }, { 3, 2 }, { 3, 1 } }) do
+        local m = inward(g, run, M, e[1], e[2], cells)
+        if m and m.fill <= grid.closeFill and not tried[i] then
+          m.i, moves[#moves + 1] = i, m
+        end
+      end
+      table.sort(moves, function(p, q)
+        if p.count ~= q.count then return p.count < q.count end
+        if p.fill ~= q.fill then return p.fill < q.fill end
+        return p.i < q.i
+      end)
+      local e = moves[1]
+      if not e or unitsOf(g) - before > grid.closeUnits then break end
+      tried[e.i] = true
+      -- what stands past the new wall, with all that hangs on it
+      local a, open, out, seen, kids = e.a, { { unpack(g.within[1]) }, { unpack(g.within[2]) } }, {}, {}, kidsOf(g)
+      open[e.s][a] = e.to
+      local function leave(T)
+        local list = hangers(g, kids, T)
+        for _, P in ipairs(list or NONE) do
+          if not seen[P] then seen[P], out[#out + 1] = true, P end
+        end
+        return list ~= nil
+      end
+      local movable = true
+      for _, rec in ipairs(g.modules) do
+        local at = not rec.existing and R * rec.node[a]
+        if at and (at + rec.pose.lo[a] < open[1][a] or at + rec.pose.hi[a] > open[2][a]) then movable = leave(rec) and movable end
+      end
+      for _, X in pairs(g.crosses) do
+        local at = R * X.node[a]
+        if not (X.outside or X.spine and not g.onChain[X]) and (at < open[1][a] or at + R - 1 > open[2][a]) then movable = leave(X) and movable end
+      end
+      if movable then
+        local kept, list, way = snapshot(g), {}, openAbove(g)
+        for i = #out, 1, -1 do
+          local rec = out[i]
+          if rec.item then
+            takeOut(g, rec, NONE, {})
+            list[#list + 1] = rec
+          end
+        end
+        for _, rec in ipairs(g.modules) do rec.ousted = 0 end
+        for _, rec in ipairs(list) do rec.ousted = 0 end
+        g.lid = (open[2][2] + 1) / R
+        if a ~= 2 then wallIn(g, a, e.s == 1 and g.within[1][a] or e.to + 1, e.s == 1 and e.to - 1 or g.within[2][a]) end
+        g.within = open
+        settle(g)
+        local n, done = #list, refill(g, list, grid.closeOusts, before + grid.closeUnits)
+        local N = done and (not way or openAbove(g)) and measure(g, run)
+        local better = N and N.worth < M.worth
+        sab.Debug("grid: axis %d closed up from side %d, %.0f%% full: %d modules out, %s, counts for %.0f, before %.0f", a, e.s, 100 * e.fill, n, done and "all placed" or #list .. " without a place",
+          N and N.worth or 0, M.worth)
+        if better then M, tried = N, {} else restore(g, kept) end
+      end
+    end
+    if grid.tidy then
+      local kept = snapshot(g)
+      g.lid = (g.within[2][2] + 1) / R
+      settle(g)
+      local way, saved = openAbove(g), tidy(g)
+      local N = saved > 0 and (not way or openAbove(g)) and measure(g, run)
+      if N and N.worth < M.worth then M = N else restore(g, kept) end
+      sab.Debug("grid: %d crosses saved by other places, counts for %.0f", saved, M.worth)
+    end
+    for _, t in ipairs({ g.focc, g.occ }) do
+      for k, o in pairs(t) do
+        if o == WALL then t[k] = nil end
+      end
+    end
+    sab.Debug("grid: closed up in %.3f M units, the pack took %.3f", (unitsOf(g) - before) / 1e6, before / 1e6)
   end
 end
 
@@ -2174,32 +3476,36 @@ local function onLattice(p, c0, u)
 end
 
 -- A plan without kit crosses: the lattice of a cross on a free connection, the one most free connections land
--- on; a cross there must keep clear of every body and approach zone.
-local function looseLattice(run, a, cc)
-  local cands = {}
+-- on; a cross there must keep clear of every body and approach zone. but: the lattice that has left a bill without a place, one
+-- off it with a straight way up out of the station then.
+local function looseLattice(run, a, cc, but)
+  -- whether a cross with its arms at p, drawn out to height top, keeps clear
+  local function clear(p, top)
+    local box = { min = { p[1] - a[1], p[2] - a[2], p[3] - a[3] }, max = { p[1] + a[1], math.max(p[2], top) + a[2], p[3] + a[3] } }
+    for idx, b in pairs(run.boxes) do
+      if hit(box, b) then return false end
+      for _, z in ipairs(run.zones[idx] or NONE) do
+        if hit(box, z) then return false end
+      end
+    end
+    return true
+  end
+  local cands, top, u = {}, -math.huge, run.kit.cell
+  for _, b in pairs(but and run.boxes or NONE) do top = math.max(top, b.max[2]) end
   for _, f in ipairs(run.conns) do
     local pose = run.poses[f.entryIdx]
     local di = not f.used and pose and axisAligned(pose.rows) and dirIndex(f.dir)
     if di then
       local p = { f.pos[1] + a[1] * f.dir[1], f.pos[2] + a[2] * f.dir[2], f.pos[3] + a[3] * f.dir[3] }
-      local box = { min = { p[1] - a[1], p[2] - a[2], p[3] - a[3] }, max = { p[1] + a[1], p[2] + a[2], p[3] + a[3] } }
-      local clear = true
-      for idx, b in pairs(run.boxes) do
-        if hit(box, b) then clear = false break end
-        for _, z in ipairs(run.zones[idx] or {}) do
-          if hit(box, z) then clear = false break end
-        end
-        if not clear then break end
-      end
-      if clear then cands[#cands + 1] = { p = p, idx = f.entryIdx, name = f.name } end
+      if clear(p, p[2]) then cands[#cands + 1] = { p = p, idx = f.entryIdx, name = f.name, up = but and not onLattice(p, but.o0, u) and clear(p, top) } end
     end
   end
   table.sort(cands, function(x, y) return x.idx < y.idx or (x.idx == y.idx and x.name < y.name) end)
   local best, most = nil, 0
   for _, A in ipairs(cands) do
     local n = 0
-    for _, B in ipairs(cands) do
-      if onLattice(B.p, A.p, run.kit.cell) then n = n + 1 end
+    for _, B in ipairs((A.up or not but) and cands or NONE) do
+      if onLattice(B.p, A.p, u) then n = n + 1 end
     end
     if n > most then best, most = A, n end
   end
@@ -2209,8 +3515,8 @@ local function looseLattice(run, a, cc)
 end
 
 -- run.seed for pack, false when the plan has no lattice with a free attach point. loose: the lattice from the
--- free connections (looseLattice), every entry an obstacle.
-function grid.Seed(run, loose)
+-- free connections (looseLattice, but: not that seed's), every entry an obstacle.
+function grid.Seed(run, loose, but)
   run.seed = nil
   local geo, kit = sab.geo, run.kit
   local u, a = kit.cell, kit.arms
@@ -2237,7 +3543,7 @@ function grid.Seed(run, loose)
     if not members or #list > #members then ref, members = A, list end
   end
   if loose then
-    ref, members = looseLattice(run, a, cc), {}
+    ref, members = looseLattice(run, a, cc, but), {}
     if not ref then
       sab.Debug("grid: no free connection keeps a cross clear of the station")
       return false
@@ -2332,20 +3638,6 @@ function grid.Seed(run, loose)
     end
   end
   if not grows then floor0 = nil end
-  -- a block with modules, but no free arm or port over the row for the bill's modules: the row is its floor
-  local function open(r) return r[2] >= floor0 and not cells[r[1] .. "," .. r[2] .. "," .. r[3]] end
-  local grows = true
-  for _, it in ipairs(floor0 and S.lo[1] <= S.hi[1] and run.items or NONE) do grows = grows and (it.isConnector or it.column) end
-  for _, E in ipairs(grows and NONE or S.entries) do
-    for _, p in ipairs(E.column and NONE or E.ports) do grows = grows or open(p.r) end
-  end
-  for _, m in ipairs(grows and NONE or members) do
-    for _, f in ipairs(m.r[2] >= floor0 and byEntry[m.idx] or NONE) do
-      local d = not f.used and DIRS[dirIndex(f.dir)]
-      grows = grows or d and open({ m.r[1] + d[1], m.r[2] + d[2], m.r[3] + d[3] })
-    end
-  end
-  if not grows then floor0 = nil end
   for _, m in ipairs(members) do
     local X = { idx = m.idx, macro = kit.cross.macro, r = m.r, armNames = {}, used = {} }
     for _, f in ipairs(byEntry[m.idx] or {}) do
@@ -2383,19 +3675,21 @@ function grid.Seed(run, loose)
 end
 
 -- Cross cells whose cross, arms on every face, would come within ZONE_MARGIN of zone Z take no new cross.
-local function laneTouched(g, Z)
+local function laneRange(g, Z)
   local u, a, lo, hi = g.u, g.a, {}, {}
   for i = 1, 3 do
     lo[i] = math.floor((Z.min[i] - ZONE_MARGIN - a[i]) / u[i]) + 1
     hi[i] = math.ceil((Z.max[i] + ZONE_MARGIN + a[i]) / u[i]) - 1
   end
-  markTouched(g, lo, hi, NONE)
+  return lo, hi
 end
 
--- The plan's entries in a new grid: the block centred in the footprint on floor 0, the origin on the lattice.
+-- The plan's entries in a new grid: the block on floor 0, in the middle of the footprint unless its base says where
+-- (S.before), the origin on the lattice.
 local function seedGrid(g, S)
   local u = g.u
-  local d = { math.floor((g.sx - S.size[1]) / 2) - S.lo[1], -S.lo[2], math.floor((g.sz - S.size[3]) / 2) - S.lo[3] }
+  local before = S.before or { math.floor((g.sx - S.size[1]) / 2), math.floor((g.sz - S.size[3]) / 2) }
+  local d = { before[1] - S.lo[1], -S.lo[2], before[2] - S.lo[3] }
   g.origin = { S.c0[1] - d[1] * u[1], S.c0[2] - d[2] * u[2], S.c0[3] - d[3] * u[3] }
   g.existing, g.zones, g.seedAt = {}, {}, d
   g.at = { S.o0[1] - d[1] * u[1], S.o0[2] - d[2] * u[2], S.o0[3] - d[3] * u[3] }
@@ -2408,38 +3702,31 @@ local function seedGrid(g, S)
   end
   -- the dock stage's frame: the root cross's origin at g.origin less its centre offset
   local shift = { S.cc[1] - g.origin[1], S.cc[2] - g.origin[2], S.cc[3] - g.origin[3] }
-  -- an approach zone blocks its cells but is no body: a 100 km lane upward must not raise the layout's top
-  local function mark(lo, hi, M, zone)
-    for x = math.max(0, lo[1] + d[1]), math.min(g.sx - 1, hi[1] + d[1]) do
+  local function mark(lo, hi, M)
+    local occ, sx, z0, z1 = g.occ, g.sx, math.max(0, lo[3] + d[3]), math.min(g.sz - 1, hi[3] + d[3])
+    for x = math.max(0, lo[1] + d[1]), math.min(sx - 1, hi[1] + d[1]) do
       for y = math.max(0, lo[2] + d[2]), hi[2] + d[2] do
-        for z = math.max(0, lo[3] + d[3]), math.min(g.sz - 1, hi[3] + d[3]) do
-          local k = key(g, x, y, z)
-          if not g.occ[k] then g.occ[k] = M end
-          if not zone and y > g.top then g.top = y end
+        local k = key(g, x, y, z0)
+        for _ = z0, z1 do
+          if not occ[k] then occ[k] = M end
+          k = k + sx
         end
+        if z0 <= z1 and y > g.top then g.top = y end
       end
     end
   end
-  local R = g.R
-  local function fmark(lo, hi, M)
-    for x = math.max(0, lo[1]), math.min(g.fx - 1, hi[1]) do
-      for y = math.max(0, lo[2]), hi[2] do
-        for z = math.max(0, lo[3]), math.min(g.fz - 1, hi[3]) do
-          local k = fkey(g, x, y, z)
-          -- two standing bodies in one cell: the first claims it, the others lean into it
-          if not g.focc[k] then
-            g.focc[k] = M
-          elseif g.focc[k] ~= M then
-            g.lean[k] = g.lean[k] or {}
-            table.insert(g.lean[k], M)
-          end
-        end
-      end
-    end
+  local R, count = g.R, 0
+  -- an approach zone blocks its cells but is no body: a 100 km lane upward must not raise the layout's top
+  g.lanes, g.laneTop = {}, S.size[2]
+  for _, E in ipairs(S.entries) do g.laneTop = math.max(g.laneTop, E.hi[2] + d[2], E.thi[2] + d[2]) end
+  g.laneTop = g.laneTop + 4 * g.tallest + 4
+  local function lane(lo, hi, M)
+    count = count + claimLane(g, lo, hi, M, 0, g.laneTop)
+    if hi[2] > g.laneTop then g.lanes[#g.lanes + 1] = { lo = lo, hi = hi, M = M } end
   end
   for _, E in ipairs(S.entries) do
     local M = { item = { macro = E.macro, placedIdx = E.idx, emitted = true }, node = { 0, 0, 0 }, ports = {}, outPorts = {}, existing = true, column = E.column,
-      pose = { pos = { E.pos[1] + shift[1], E.pos[2] + shift[2], E.pos[3] + shift[3] }, rows = E.rows, cells = {} } }
+      pose = { pos = { E.pos[1] + shift[1], E.pos[2] + shift[2], E.pos[3] + shift[3] }, rows = E.rows } }
     -- the box in grid metres: node 0 at 0
     M.box = { min = {}, max = {} }
     for i = 1, 3 do
@@ -2456,11 +3743,9 @@ local function seedGrid(g, S)
       ftlo[i], fthi[i] = math.floor((M.box.min[i] + LEAN) / h + R / 2), math.floor((M.box.max[i] - LEAN) / h + R / 2)
     end
     mark(E.lo, E.hi, M)
-    fmark(flo, fhi, M)
+    count = count + claimCells(g, flo, fhi, M)
     for _, zc in ipairs(E.zoneCells) do
-      mark(zc[1], zc[2], M, true)
-      fmark({ R * (zc[1][1] + d[1]), R * (zc[1][2] + d[2]), R * (zc[1][3] + d[3]) },
-        { R * (zc[2][1] + d[1]) + R - 1, R * (zc[2][2] + d[2]) + R - 1, R * (zc[2][3] + d[3]) + R - 1 }, M)
+      lane({ zc[1][1] + d[1], zc[1][2] + d[2], zc[1][3] + d[3] }, { zc[2][1] + d[1], zc[2][2] + d[2], zc[2][3] + d[3] }, M)
     end
     local own = {}
     for _, pt in ipairs(E.ports) do
@@ -2476,7 +3761,7 @@ local function seedGrid(g, S)
         table.insert(g.portAt[k], port)
       end
     end
-    for _, p in ipairs(E.spots) do g.spots[spotKey(p[1] + d[1] * u[1], p[2] + d[2] * u[2], p[3] + d[3] * u[3])] = M end
+    for _, p in ipairs(E.spots) do addSpot(g, spotKey(p[1] + d[1] * u[1], p[2] + d[2] * u[2], p[3] + d[3] * u[3]), M) end
     local t0 = { E.tlo[1] + d[1], E.tlo[2] + d[2], E.tlo[3] + d[3] }
     local t1 = { E.thi[1] + d[1], E.thi[2] + d[2], E.thi[3] + d[3] }
     markTouched(g, t0, t1, own)
@@ -2484,12 +3769,13 @@ local function seedGrid(g, S)
     for _, z in ipairs(E.zones or {}) do
       local Z = shifted(z, shift)
       g.zones[#g.zones + 1] = Z
-      laneTouched(g, Z)
+      lane(laneRange(g, Z))
     end
     g.modules[#g.modules + 1] = M
   end
   g.free = S.size[2] - 1
   g.seeded = true
+  work(g, math.floor(count * 4 / 3), "seed")
 end
 
 -- The standing dock row joins the dock stage: free arms take the next docks, chains and, over a docks-only plan, the block.
@@ -2505,37 +3791,10 @@ local function seedRow(g, S)
   end
 end
 
--- The connectors emit places: the new crosses and struts on the chain of a module or a dock, the root included; a
--- spine cross nothing hangs on stays out. Their number, the entries of every chain.
-local function chainConnectors(g)
-  local seen, n = {}, 0
-  local walkModule
-  local function walkCross(X)
-    while X and not seen[X] do
-      seen[X] = true
-      local par = X.parent
-      if par.kind ~= "existing" then n = n + 1 + #(par.struts or {}) end
-      if par.kind ~= "cross" and par.module then walkModule(par.module) end
-      X = par.kind == "cross" and par.cross or nil
-    end
-  end
-  walkModule = function(M)
-    local a = M and not seen[M] and M.attach
-    if not a then return end
-    seen[M] = true
-    if a.kind == "cross" then walkCross(a.cross) else walkModule(a.rec or a.module) end
-  end
-  for _, list in ipairs({ g.modules, g.docks }) do
-    for _, M in ipairs(list) do walkModule(M) end
-  end
-  walkCross(g.root)
-  return n, seen
-end
-
 -- An empty layout frame of the footprint: the seed's entries, the dock state, a new station's spine.
 local function frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
   local g = { short = short, u = kit.cell, a = kit.arms, R = R, sx = sx, sz = sz, fx = R * sx, fz = R * sz, tallest = tallest, rootY = rootY or 0, pierItem = pierItem, occ = {}, focc = {}, dirty = {},
-    crosses = {}, modules = {}, touched = {}, lean = {}, portAt = {}, spots = {}, top = 0, lid = math.huge, lidRises = 0, floor = 0, floorOf = {}, free = 0, work = 0, workBy = {}, workTotal = {}, whyTotal = {}, dead = {}, deadPose = {}, deadHits = 0, climbs = 0, frames = 0, newCrosses = 0, maxPath = MAX_PATH, shortHits = 0, banned = 0, failed = {}, dockLost = {}, commits = 0, laneRefused = 0,
+    crosses = {}, crossN = 0, cells = {}, memory = {}, changes = { n = 0 }, modules = {}, touched = {}, lean = {}, portAt = {}, spots = {}, top = 0, lid = math.huge, lidRises = 0, floor = 0, floorOf = {}, free = 0, work = 0, workBy = {}, workTotal = {}, whyTotal = {}, climbs = 0, frames = 0, newCrosses = 0, maxPath = MAX_PATH, shortHits = 0, banned = 0, failed = {}, dockLost = {}, commits = 0, laneRefused = 0,
     started = getElapsedTime() }
   if seed then seedGrid(g, seed) end
   dockInit(g, kit)
@@ -2546,6 +3805,7 @@ local function frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
     if M.existing and (M.column or grid.rowLean and leansOut(g, M.box, 0, 0, 0, LEAN)) then g.dock.bodies[#g.dock.bodies + 1] = M.box end
   end
   if pierItem and not g.root then spine(g) end
+  g.seedTop = g.top
   return g
 end
 
@@ -2595,14 +3855,21 @@ local function dockRoom(kit, base, sx, sz, tallest, seed, R, rootY, pierItem, pr
       end
     end
   end
-  return { fit = fit, hints = hints, poses = g.dock.poses, bound = g.dock.bound, faced = g.dock.faced, frames = g.frames }
+  -- the poses are built once a session: what the ranking spends does not hang on whether they were
+  local units = 0
+  for _, by in ipairs({ g.workBy, g.workTotal }) do
+    for tag, n in pairs(by) do units = units + (tag == "poses" and 0 or n) end
+  end
+  return { fit = fit, hints = hints, poses = g.dock.poses, bound = g.dock.bound, faced = g.dock.faced, frames = g.frames, units = units, box = g.dock.all, origin = g.origin }
 end
 
 -- One layout of every module at the current weights. R: occupancy cells per cross cell; rootY: the root cross's floor; room:
--- dockRoom's result, docks past its counts left out; lid: the floors modules keep to while they can.
+-- dockRoom's result, docks past its counts left out; lid: the floors modules keep to while they can; beaten: stops one that cannot win;
+-- close: what a finished one goes through.
 ---@async
-local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pierItem, short, cap, room, lid)
+local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pierItem, short, cap, room, lid, beaten, close)
   local g = frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
+  local seenTop, seenFailed = g.top, 0
   g.lid = lid and math.max(lid, g.top + 1) or math.huge
   rebuildSums(g)
   local cut = {}
@@ -2649,7 +3916,7 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
       best = not cut[b] and dockPlace(g, b.item, own) or nil
       if own and not best and hint.spot and openRow(g, seq, hint.spot) then best = dockPlace(g, b.item, own) end
       local last = slot
-      while not best and not cut[b] and not retried[b] and order[last + 1] and (first or (order[last + 1].item.turn or 0) == (b.item.turn or 0)) do last = last + 1 end
+      while not best and not cut[b] and not retried[b] and order[last + 1] and (base.mixed or first or (order[last + 1].item.turn or 0) == (b.item.turn or 0)) do last = last + 1 end
       if not best and not cut[b] and last == slot then
         if own then best = dockPlace(g, b.item) end
         if not best and openRow(g, seq) then best = dockPlace(g, b.item) end
@@ -2701,7 +3968,7 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
     elseif best then
       phase("commit")
       commit(g, rec, best)
-      sab.Trace("grid: %s on %s at %d %d %d, %d cells, cost %d", rec.item.macro, best.kind, best.node[1], best.node[2], best.node[3], #best.pose.cells, best.kind == "new" and #best.path or 0)
+      sab.Trace("grid: %s on %s at %d %d %d, %d cells, cost %d", rec.item.macro, best.kind, best.node[1], best.node[2], best.node[3], best.pose.count, best.kind == "new" and #best.path or 0)
     else
       g.failed[#g.failed + 1] = rec.item.macro
       local why = {}
@@ -2710,8 +3977,8 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
       sab.Debug("grid: cost %g: no place for %s (bill %s): %d poses, top %d, floor %d, way up %s, from its tree %s; %s", W_COST, rec.item.macro,
         tostring(rec.item.seq), #rec.poses, g.top, g.floor, tostring(openAbove(g)), tostring(keepsAccess(g, NO_PLACEMENT, rec.item.seq)), table.concat(why, ", "))
     end
-    -- the next item starts at the lowest floor that still has a free cell
-    g.floor = 0
+    -- the next item starts at the lowest floor that still has a free cell; a full one stays full
+    g.floor = g.fullTo or 0
     while g.floor < g.top do
       local open = false
       for x = 0, g.sx - 1 do
@@ -2723,6 +3990,16 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
       if open then break end
       g.floor = g.floor + 1
     end
+    g.fullTo = g.floor
+    if beaten and (g.top > seenTop or #g.failed > seenFailed) then
+      seenTop, seenFailed = g.top, #g.failed
+      if beaten(g) then
+        g.over = true
+        sab.Debug("grid: footprint %d x %d stopped at item %d of %d, top %d, %d left out: the best stays ahead", g.sx, g.sz, math.min(slot, #base), #base, g.top, #g.failed)
+        for t, n in pairs(g.workBy) do g.workTotal[t] = (g.workTotal[t] or 0) + n end
+        return g
+      end
+    end
     -- a short pack this far over the estimate loses to the plain one: stop it here
     if cap and g.top > cap then
       g.over = true
@@ -2731,6 +4008,7 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
       return g
     end
   end
+  if close and #g.failed == 0 then close(g) end
   local crosses = 0
   for _ in pairs(g.crosses) do crosses = crosses + 1 end
   g.saved = compress(g, kit)
@@ -2738,13 +4016,15 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
   -- the used box, in cross cells
   local lo, hi, modCells = { math.huge, math.huge, math.huge }, { -1, -1, -1 }, 0
   for k in pairs(g.focc) do
-    local c = { k % g.fx, math.floor(k / (g.fx * g.fz)), math.floor(k / g.fx) % g.fz }
-    for i = 1, 3 do
-      if c[i] < lo[i] then lo[i] = c[i] end
-      if c[i] > hi[i] then hi[i] = c[i] end
-    end
+    local x, y, z = k % g.fx, math.floor(k / (g.fx * g.fz)), math.floor(k / g.fx) % g.fz
+    if x < lo[1] then lo[1] = x end
+    if x > hi[1] then hi[1] = x end
+    if y < lo[2] then lo[2] = y end
+    if y > hi[2] then hi[2] = y end
+    if z < lo[3] then lo[3] = z end
+    if z > hi[3] then hi[3] = z end
   end
-  for _, M in ipairs(g.modules) do modCells = modCells + #M.pose.cells / (R * R * R) end
+  for _, M in ipairs(g.modules) do modCells = modCells + (M.pose.count or 0) / (R * R * R) end
   g.used = { (hi[1] - lo[1] + 1) / R, (hi[2] - lo[2] + 1) / R, (hi[3] - lo[3] + 1) / R }
   g.box = g.used[1] * g.used[2] * g.used[3]
   g.cost = W_COST
@@ -2763,16 +4043,24 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
   for why, k in pairs(g.whyTotal) do whys[#whys + 1] = why refused = refused + k end
   table.sort(whys, function(a, b) return g.whyTotal[a] > g.whyTotal[b] end)
   for i, why in ipairs(whys) do whys[i] = string.format("%s %d", why, g.whyTotal[why]) end
-  sab.Debug("grid: pose evaluations: %d, %d refused, %d dead arm or pose hits, way up by a climb %d times: %s",
-    (g.workTotal.evaluate or 0) / 10, refused, g.deadHits, g.climbs, table.concat(whys, ", "))
+  sab.Debug("grid: pose evaluations: %d, %d refused, way up by a climb %d times: %s",
+    math.floor((g.workTotal.evaluate or 0) / 15), refused, g.climbs, table.concat(whys, ", "))
   return g
 end
 
--- Fewest failed modules, then the lower of two layouts over a floor apart, then fewest connectors, then the
--- smallest box.
+-- A layout's worth to the search of cube and box: what its plot counts for, a connector as grid.connectorKm3 km3 of it.
+local function worth(g) return g.plotCount + g.connectors * grid.connectorKm3 end
+
+-- Fewest failed modules, then cube and box by their worth; "long" by the lower of two layouts over a floor apart, then fewest
+-- connectors, then the smallest box.
 local function better(a, b)
   if not b then return true end
-  if #a.failed ~= #b.failed then return #a.failed < #b.failed end
+  if a.left ~= b.left then return a.left < b.left end
+  if a.plotCount and b.plotCount then
+    local wa, wb = worth(a), worth(b)
+    if wa ~= wb then return wa < wb end
+    return a.boxKm3 < b.boxKm3
+  end
   if math.abs(a.top - b.top) > 1 then return a.top < b.top end
   if a.connectors ~= b.connectors then return a.connectors < b.connectors end
   return a.box < b.box
@@ -2780,14 +4068,12 @@ end
 
 local AXIS_NAMES = { "x", "y", "z" }
 
--- A detached layout moves out along an axis from the station: its bodies a cell off the station's and clear of
--- its approach zones, its free root out of snap reach, its own zones clear of the station; the side growing the
--- plot least wins.
+-- Where a detached layout stands, and the work units that took: out along the axis that grows the plot least, its bodies, its zones
+-- and its free root clear of the station. km: the plot's per axis; nil when every side is blocked.
 ---@async
-local function detach(g, D, run)
+local function beside(g, D, run)
   local u, cap = g.u, sab.maxPlotKm * 1000
-  local st, zones, seen = nil, {}, {}
-  for _, b in pairs(run.boxes) do st = st and union(st, b) or b end
+  local st, zones, seen = run.standing, {}, {}
   for _, list in pairs(run.zones) do
     for _, z in ipairs(list) do
       local k = string.format("%.0f %.0f %.0f %.0f %.0f %.0f", z.min[1], z.min[2], z.min[3], z.max[1], z.max[2], z.max[3])
@@ -2797,13 +4083,13 @@ local function detach(g, D, run)
       end
     end
   end
-  if not st then return true end
+  if not st then return nil, 0 end
   local keep = { min = { st.min[1] - u[1], st.min[2] - u[2], st.min[3] - u[3] }, max = { st.max[1] + u[1], st.max[2] + u[2], st.max[3] + u[3] } }
   local R = SNAP_REACH
   local reach = { min = { st.min[1] - R, st.min[2] - R, st.min[3] - R }, max = { st.max[1] + R, st.max[2] + R, st.max[3] + R } }
   local n = g.root and g.root.node
   local root = g.rootPier and g.rootPier.body or n and shifted(D.crossBox, { n[1] * u[1], n[2] * u[2], n[3] * u[3] })
-  local bodies, L = {}, nil
+  local bodies, L, units = {}, nil, 0
   for _, list in ipairs({ D.solid, D.bodies }) do
     for _, b in ipairs(list) do
       bodies[#bodies + 1] = b
@@ -2812,7 +4098,9 @@ local function detach(g, D, run)
   end
   ---@async
   local function clear(o)
-    work(g, #bodies * (#zones + 1) + #D.zones, "detach")
+    local tests = math.ceil((#bodies * (#zones + 1) + #D.zones) / 6)
+    units = units + tests
+    work(g, tests, "detach")
     if root and hit(shifted(root, o), reach) then return false, "the root in snap reach" end
     for _, b in ipairs(bodies) do
       local s = shifted(b, o)
@@ -2845,10 +4133,18 @@ local function detach(g, D, run)
       local km3 = f.uncapped[1] * f.uncapped[2] * f.uncapped[3]
       local fits = f.uncapped[1] <= sab.maxPlotKm and f.uncapped[2] <= sab.maxPlotKm and f.uncapped[3] <= sab.maxPlotKm
       if not best or (fits and not best.fits) or (fits == best.fits and km3 < best.km3) then
-        best = { o = o, km3 = km3, fits = fits, axis = i, side = s, t = t }
+        best = { o = o, km3 = km3, km = f.uncapped, fits = fits, axis = i, side = s, t = t }
       end
     end
   end
+  return best, units
+end
+
+-- The kept detached layout moves to its place; false without one.
+---@async
+local function detach(g, D, run)
+  if not run.standing then return true end
+  local best = g.side or beside(g, D, run)
   if not best then return false end
   local delta = { best.o[1] - D.shift[1], best.o[2] - D.shift[2], best.o[3] - D.shift[3] }
   for i = 1, 3 do
@@ -2879,6 +4175,135 @@ function grid.Misfits(cross, items, R)
   return n, names
 end
 
+-- The mean of count(floors) over the floors a pack takes: want of them, spread by grid.floorSpread, least at least.
+local function meanCount(count, want, least)
+  local floors, sum, last = least, 0, 0
+  while true do
+    local share, c = 1 / (1 + (want / (floors + 0.5)) ^ grid.floorSpread), count(floors)
+    if share > 0.95 or c == math.huge then return sum + (1 - last) * c end
+    sum, last, floors = sum + (share - last) * c, share, floors + 1
+  end
+end
+
+-- The bases for the block, { x, z, want, extra, floors, rootY, tall, count, plain }, the least plot first, in turn with the docks (count) and
+-- without (plain): sides that fill their plot km, square up to grid.baseRatio, and per side the partner nearest to a square; behind
+-- them (extra) every pair up to grid.aimApart km apart. want: the floors a pack is expected to take. modules: how many the bill has.
+local function bases(run, u, claimed, minSide, S, deepest, modules)
+  local ratio, cap = grid.baseRatio[grid.Shape()] or 1, sab.maxPlotKm
+  -- the docks under the block, their one approach direction down, else flat: the longest, the deepest with its row cell and
+  -- the base cells they take together, the standing ones' too
+  local long, band, row, lying = 0, 0, 0, {}
+  local function lies(macro)
+    local d, s = lying[macro], sab.sizes[macro]
+    if not d and s then
+      local down
+      for _, z in ipairs(sab.geo.zoneBoxes(macro, { 0, 0, 0 }, IDENTITY)) do
+        local di = dirIndex(z.dir) or 3
+        down = (not down or down == di) and di or 3
+      end
+      local e, i = { 2 * s.maxX, 2 * s.maxY, 2 * s.maxZ }, axisOf(down or 3)
+      local a, b = e[i % 3 + 1], e[(i + 1) % 3 + 1]
+      a, b = math.min(a, b), math.max(a, b)
+      d = { long = b, deep = u[2] + e[i], cells = math.max(1, math.ceil(a / u[1] - EPS)) * math.max(1, math.ceil(b / u[3] - EPS)) }
+      lying[macro] = d
+    end
+    return d
+  end
+  for _, it in ipairs(run.items) do
+    local d = not it.isConnector and (it.column or IsMacroClass(it.macro, "buildmodule")) and lies(it.macro)
+    if d then long, band, row = math.max(long, d.long), math.max(band, d.deep), row + d.cells end
+  end
+  local own
+  for _, E in ipairs(S and S.entries or NONE) do
+    own = own and union(own, E.box) or E.box
+    local d = E.column and lies(E.macro)
+    if d then row = row + d.cells end
+  end
+  -- km of the plot on axis i for the block's cells from first (lattice) on: a new station finds its place in the plot
+  local function km(i, first, count, under, least)
+    if not S then return kmOf(math.max(count * u[i] + under, least) + 10) end
+    local lo = S.o0[i] + (first - 0.5) * u[i]
+    local hi = lo + count * u[i]
+    lo = lo - under
+    if own then lo, hi = math.min(lo, own.min[i]), math.max(hi, own.max[i]) end
+    return kmOf(hi) + kmOf(-lo)
+  end
+  -- the cells of a side before a standing block: where the side takes the fewest km, nearest to its middle
+  local function before(i, count)
+    local free, at, fewest = S and count - S.size[i] or 0, 0, math.huge
+    for n = 0, free do
+      local k = km(i, S and S.lo[i] - n or 0, count, 0, 0)
+      if k < fewest or k == fewest and math.abs(2 * n - free) < math.abs(2 * at - free) then at, fewest = n, k end
+    end
+    return at
+  end
+  local function side(i, count, least)
+    return km(i, S and S.lo[i] - before(i, count) or 0, count, 0, least)
+  end
+  local function stops(i)
+    local list, count = {}, math.max(minSide, S and S.size[i] or 0)
+    while true do
+      local k = side(i, count, 0)
+      if k > cap and list[1] then return list end
+      local last = list[#list]
+      if last and last.km == k then last.count = count else list[#list + 1] = { count = count, km = k } end
+      count = count + 1
+    end
+  end
+  local xs, zs = stops(1), stops(3)
+  local function nearest(list, len, cell)
+    local best
+    for _, e in ipairs(list) do
+      if not best or math.abs(e.count * cell - len) < math.abs(best.count * cell - len) then best = e end
+    end
+    return best
+  end
+  local out = {}
+  for _, x in ipairs(xs) do
+    for _, z in ipairs(zs) do
+      local X, Z = x.count * u[1], z.count * u[3]
+      local usual = math.max(X, Z) <= ratio * math.min(X, Z) + 1 or nearest(zs, X, u[3]) == z or nearest(xs, Z, u[1]) == x
+      if usual or math.abs(x.km - z.km) <= grid.aimApart then
+        local floors = math.max(math.ceil(grid.baseFloors[1] * claimed / (x.count * z.count) + grid.baseFloors[2]), S and S.size[2] or 1)
+        -- docks a base has no room for under it stand out at its sides
+        local wider = grid.rowFill and math.max(1, math.sqrt(row / (grid.rowFill * x.count * z.count))) or 1
+        local high = km(2, S and S.lo[2] or 0, floors, band, 0)
+        out[#out + 1] = { x.count, z.count, want = (claimed + grid.aimCrosses * modules) / (grid.aim * x.count * z.count), extra = not usual, floors = floors, tall = floors * u[2] > grid.baseTall * math.sqrt(X * Z), before = S and { before(1, x.count), before(3, z.count) },
+          rootY = grid.rootShare and math.min(deepest, math.floor(floors * grid.rootShare)) or deepest,
+          count = plotCount(side(1, math.ceil(x.count * wider - EPS), 0), high, side(3, math.ceil(z.count * wider - EPS), long)),
+          plain = plotCount(side(1, x.count, 0), high, side(3, z.count, long)) }
+      end
+    end
+  end
+  local function sorted(list, by)
+    table.sort(list, function(a, b)
+      if a.tall ~= b.tall then return b.tall end
+      if a[by] ~= b[by] then return a[by] < b[by] end
+      if a[1] * a[2] ~= b[1] * b[2] then return a[1] * a[2] > b[1] * b[2] end
+      return a[1] < b[1]
+    end)
+    return list
+  end
+  local list, seen = {}, {}
+  for pass = 1, 2 do
+    local plain, own = {}, {}
+    for _, e in ipairs(out) do
+      if e.extra == (pass == 2) then plain[#plain + 1], own[#own + 1] = e, e end
+    end
+    sorted(plain, "plain")
+    sorted(own, "count")
+    for i = 1, #own do
+      for _, e in ipairs({ plain[i], own[i] }) do
+        if not seen[e] then
+          seen[e] = true
+          list[#list + 1] = e
+        end
+      end
+    end
+  end
+  return list
+end
+
 -- The pack's inputs from the run's items, kit and seed: the base list (each item's poses and volume, docks by body
 -- volume), the estimated side, the footprint shapes, the floors, the root floor.
 ---@async
@@ -2886,6 +4311,9 @@ local function prepare(run)
   local kit = run.kit
   local probe = { u = kit.cell, a = kit.arms, R = run.subdivide or grid.subdivide, work = 0, workBy = {}, workTotal = {} }
   local base, cells, spanXZ, tallest, below, longest, byMacro, turnEnd = {}, 0, 1, 1, 0, 0, {}, {}
+  -- the box of all that stands (plotKm)
+  run.standing = nil
+  for _, b in pairs(run.boxes or NONE) do run.standing = run.standing and union(run.standing, b) or b end
   for i, it in ipairs(run.items) do turnEnd[it.turn or 0] = i end
   for i, it in ipairs(run.items) do
     it.gridRec, it.seq = nil, i
@@ -2894,7 +4322,7 @@ local function prepare(run)
       if not m then
         local ps, minCells, minSpan = poses(probe, it.macro, true, true), math.huge, math.huge
         for _, p in ipairs(ps) do
-          local v = #p.cells / (probe.R * probe.R * probe.R)
+          local v = p.count / (probe.R * probe.R * probe.R)
           if v < minCells then minCells = v end
           local s = math.max(p.span[1], p.span[3])
           if s < minSpan then minSpan = s end
@@ -2923,13 +4351,31 @@ local function prepare(run)
   -- the root pier first (a larger dock would cover its spot), then turn by turn, largest first: the early turns'
   -- small modules find the low lattice still theirs
   local pierItem = run.rootPier
-  table.sort(base, function(a, b)
-    if (a.item == pierItem) ~= (b.item == pierItem) then return a.item == pierItem end
-    if (a.item.turn or 0) ~= (b.item.turn or 0) then return (a.item.turn or 0) < (b.item.turn or 0) end
-    if a.volume ~= b.volume then return a.volume > b.volume end
-    if a.item.macro ~= b.item.macro then return a.item.macro < b.item.macro end
-    return a.item.seq < b.item.seq
-  end)
+  local function sorted(list, mixed)
+    table.sort(list, function(a, b)
+      if (a.item == pierItem) ~= (b.item == pierItem) then return a.item == pierItem end
+      if not mixed and (a.item.turn or 0) ~= (b.item.turn or 0) then return (a.item.turn or 0) < (b.item.turn or 0) end
+      if a.volume ~= b.volume then return a.volume > b.volume end
+      if a.item.macro ~= b.item.macro then return a.item.macro < b.item.macro end
+      return a.item.seq < b.item.seq
+    end)
+    return list
+  end
+  sorted(base)
+  local deepest = grid.sandwich and math.ceil(below / probe.R) or 0
+  if grid.Shape() ~= "long" then
+    -- the whole bill largest first: big modules of the late turns find the low floors, the bill index still orders the tree
+    local mixed = { mixed = true }
+    local modules = 0
+    for i, b in ipairs(base) do
+      mixed[i] = b
+      modules = modules + (b.dock and 0 or 1)
+    end
+    base.largest = sorted(mixed, true)
+    local shapes = bases(run, probe.u, cells + (S and S.cells or 0), minSide, S, deepest, modules)
+    return { kit = kit, probe = probe, base = base, cells = cells, s = shapes[1][1], shapes = shapes, tallest = tallest, below = below, S = S, height = shapes[1].floors, rootY = deepest,
+      compact = true }
+  end
   -- footprints: the estimated side changed by each step, then stretched to each long-to-short ratio at the same area
   local shapes, seen = {}, {}
   for _, scale in ipairs(grid.footprintScales) do
@@ -2954,12 +4400,253 @@ local function prepare(run)
   end
   -- the floors the estimate gives the block; a seed's own are there already
   return { kit = kit, probe = probe, base = base, cells = cells, s = s, shapes = shapes, tallest = tallest, below = below, S = S,
-    height = math.max(s, S and S.size[2] or 0), rootY = grid.sandwich and math.ceil(below / probe.R) or 0 }
+    height = math.max(s, S and S.size[2] or 0), rootY = deepest }
 end
 
--- The docks the faces outside the block take on the shape that takes the most (dockRoom on each of the pack's
--- shapes, all fitting ends the search): { fit = { [macro] = n }, want = { [macro] = n }, shape = "WxD" }.
--- run.roomProgress, when set, follows it: { shape, shapes, dock, docks }.
+local roomOf
+do
+  -- What dockRoom's result hangs on beside the base: the kit, the docks in their order, the standing station.
+  local function roomKey(run, P)
+    local u, a, S, t = P.probe.u, P.probe.a, P.S, {}
+    local function add(...) t[#t + 1] = string.format(...) end
+    local function box(b) add("%.1f %.1f %.1f %.1f %.1f %.1f", b.min[1], b.min[2], b.min[3], b.max[1], b.max[2], b.max[3]) end
+    add("%s %s %s %s", tostring(grid.pierUpright), tostring(grid.roomChains), tostring(grid.openRow), tostring(grid.seedRow))
+    add("%s %s %.1f %.1f %.1f %.1f %.1f %.1f %d %d %s", grid.Shape(), P.kit.cross.macro, u[1], u[2], u[3], a[1], a[2], a[3], P.probe.R, P.tallest, run.rootPier and run.rootPier.macro or "")
+    for _, b in ipairs(P.base) do if b.dock then t[#t + 1] = b.item.macro .. (b.item == run.rootPier and "!" or "") end end
+    for _, list in ipairs(S and { S.crosses, S.row } or NONE) do
+      for _, X in ipairs(list) do
+        add("%d %d %d", X.r[1], X.r[2], X.r[3])
+        for di = 1, 6 do if X.used[di] then add("%d", di) end end
+      end
+    end
+    if S then add("%.1f %.1f %.1f %s %s", S.o0[1], S.o0[2], S.o0[3], tostring(S.docksOnly), tostring(S.loose)) end
+    for _, E in ipairs(S and S.entries or NONE) do
+      t[#t + 1] = E.macro
+      box(E.box)
+      for _, p in ipairs(E.ports) do add("%d %d %d %d", p.r[1], p.r[2], p.r[3], p.di) end
+      for _, z in ipairs(E.zones or NONE) do box(z) end
+    end
+    return table.concat(t, ",")
+  end
+
+  -- The rooms of the last docks and station checked, a dock's place by its number in the bill.
+  local keptRooms = {}
+
+  -- dockRoom's result for P, or the one the check before the run has left for the same docks and station.
+  ---@async
+  local function dockRoomOnce(run, P, shape, rootY, progress)
+    local function room() return dockRoom(P.kit, P.base, shape[1], shape[2], P.tallest, P.S, P.probe.R, rootY, run.rootPier, progress) end
+    if not grid.keepRooms then return room() end
+    P.roomKey = P.roomKey or roomKey(run, P)
+    if keptRooms.key ~= P.roomKey then keptRooms = { key = P.roomKey, rooms = {} } end
+    local rooms = keptRooms.rooms
+    local at = shape.before or NONE
+    local name = string.format("%dx%d %d %s %s", shape[1], shape[2], rootY or 0, tostring(at[1]), tostring(at[2]))
+    local docks, R = {}, rooms[name]
+    for _, b in ipairs(P.base) do if b.dock then docks[#docks + 1] = b.item end end
+    if not R then
+      local r = room()
+      R = { places = {} }
+      for k, v in pairs(r) do R[k] = v end
+      R.hints = nil
+      for i, it in ipairs(docks) do
+        local h = r.hints[it]
+        if h then R.places[i] = { face = h.face, spot = h.spot, node = h.node, pose = h.pose, stack = h.stack and true or nil } end
+      end
+      rooms[name] = R
+      return r, r.units
+    end
+    local r = { hints = {} }
+    for k, v in pairs(R) do if k ~= "places" then r[k] = v end end
+    r.fit = {}
+    for m, n in pairs(R.fit) do r.fit[m] = n end
+    for i, it in ipairs(docks) do r.hints[it] = R.places[i] end
+    return r, 0
+  end
+
+  -- dockRoom's result on a shape of P, each counted once; left: the bill's docks it leaves out, bays: the build modules of them.
+  ---@async
+  function roomOf(run, P, shape, progress)
+    P.rooms = P.rooms or {}
+    local name = shape[1] .. "x" .. shape[2]
+    local room = P.rooms[name]
+    if not room then
+      if P.S then P.S.before = shape.before end
+      local units
+      room, units = dockRoomOnce(run, P, shape, shape.rootY or P.rootY, progress)
+      room.left, room.bays = 0, 0
+      for _, b in ipairs(P.base) do
+        if b.dock then
+          room.left = room.left + 1
+          if IsMacroClass(b.item.macro, "buildmodule") then room.bays = room.bays + 1 end
+        end
+      end
+      for macro, n in pairs(room.fit) do
+        room.left = room.left - n
+        if IsMacroClass(macro, "buildmodule") then room.bays = room.bays - n end
+      end
+      P.rooms[name], P.units = room, (P.units or 0) + (units or room.units)
+    end
+    return room
+  end
+end
+
+-- A room of base e without docks: where a standing block puts the grid's origin (seedGrid).
+local function blockOnly(P, e)
+  local S, u, room = P.S, P.probe.u, {}
+  if S then
+    room.origin = { S.c0[1] - (e.before[1] - S.lo[1]) * u[1], S.c0[2] + S.lo[2] * u[2], S.c0[3] - (e.before[2] - S.lo[3]) * u[3] }
+  end
+  return room
+end
+
+-- What the plot of base e with its docks counts for when the block takes so many floors.
+local function countOf(run, P, e, room, floors)
+  local u, a, S = P.probe.u, P.probe.a, P.S
+  local box = { min = { -a[1], -a[2], -a[3] }, max = { (e[1] - 1) * u[1] + a[1], (floors - 1) * u[2] + a[2], (e[2] - 1) * u[3] + a[3] } }
+  if room.box then box = union(box, room.box) end
+  if S then
+    if not S.all then
+      for _, E in ipairs(S.entries) do S.all = S.all and union(S.all, E.box) or E.box end
+    end
+    box = shifted(box, room.origin)
+    if S.all then box = union(box, S.all) end
+  end
+  local km = plotKm(run, u, S, box)
+  return plotCount(km[1], km[2], km[3])
+end
+
+-- The floors base e needs at least.
+local function leastFloors(P, e)
+  local S = P.S
+  return math.max(math.ceil((P.cells + (S and S.cells or 0)) / (e[1] * e[2])), S and S.size[2] or 1)
+end
+
+-- The plot of base e over all the floors a pack may take; room as in countOf.
+---@async
+local function meanOf(run, P, e, room)
+  work(P.probe, 10, "rank")
+  return meanCount(function(floors) return countOf(run, P, e, room, floors) end, e.want, leastFloors(P, e))
+end
+
+local function byMean(p, q)
+  if p.mean ~= q.mean then return p.mean < q.mean end
+  return p.i < q.i
+end
+
+-- Puts the base first whose plot over all the floors a pack may take is the least, among those that leave no more docks and build
+-- modules out than ranked's first; a base of rest that may be it gets its docks checked too, within half of grid.roomUnits.
+---@async
+local function expected(run, P, ranked, rest, units, held)
+  local left, bays, top = ranked[1].left, ranked[1].bays, math.huge
+  local function add(e, i)
+    e.i, e.mean, e.fits = i, meanOf(run, P, e, roomOf(run, P, e)), e.bays <= bays and e.left <= left
+    if e.fits then top = math.min(top, e.mean) end
+  end
+  for i, e in ipairs(ranked) do add(e, i) end
+  for i, e in ipairs(rest) do
+    local lost, out = held(e)
+    e.i, e.mean = i, (out > bays or lost > left) and math.huge or meanOf(run, P, e, blockOnly(P, e))
+  end
+  table.sort(rest, byMean)
+  while rest[1] and rest[1].mean < top and units < grid.roomUnits / 2 do
+    local e = table.remove(rest, 1)
+    local room = roomOf(run, P, e)
+    e.left, e.bays, units = room.left, room.bays, units + room.units
+    ranked[#ranked + 1] = e
+    add(e, #ranked)
+  end
+  table.sort(ranked, function(p, q)
+    if p.fits ~= q.fits then return p.fits end
+    if p.fits then return byMean(p, q) end
+    return p.i < q.i
+  end)
+end
+
+-- Ranks the bases by the plot of block and docks, more for docks left out: for grid.roomUnits work units, for most while docks
+-- are left out, for grid.baseMost while a build module is. A base that cannot win is passed over. P.first: the best one by the
+-- estimated floors.
+---@async
+local function rankBases(run, P, most)
+  local shapes, docks = P.shapes, 0
+  for _, b in ipairs(P.base) do if b.dock then docks = docks + 1 end end
+  if docks == 0 then
+    P.first = shapes[1]
+    for i, e in ipairs(shapes) do e.i, e.mean = i, meanOf(run, P, e, blockOnly(P, e)) end
+    table.sort(shapes, byMean)
+    return
+  end
+  local ranked, rest, least, bays, units, top = {}, {}, math.huge, math.huge, 0, math.huge
+  -- what the docks a base leaves out make its plot count for; none in place counts as half a dock
+  local function weight(left) return (docks / math.max(0.5, docks - left)) ^ grid.dockWeight end
+  -- the docks and build modules a base leaves out at least, taking that a bottom no larger than a tried one holds no more than that did
+  local function held(e)
+    local left, lost = 0, 0
+    for _, r in ipairs(ranked) do
+      if r[1] * r[2] >= e[1] * e[2] then left, lost = math.max(left, r.left), math.max(lost, r.bays) end
+    end
+    return left, lost
+  end
+  local function hopeless(e)
+    local left, lost = held(e)
+    return lost > 0 or (e.plain or 0) * weight(left) >= top
+  end
+  local queue = {}
+  for _, e in ipairs(shapes) do
+    if not e.extra then queue[#queue + 1] = e end
+  end
+  -- the next base in line; while every ranked one leaves a build module out, the middle one of those with a larger bottom
+  local function nextBase()
+    local larger, area = {}, 0
+    for _, r in ipairs(bays > 0 and ranked or NONE) do area = math.max(area, r[1] * r[2]) end
+    for i, e in ipairs(area > 0 and queue or NONE) do
+      if e[1] * e[2] > area and e.plain < math.huge then larger[#larger + 1] = i end
+    end
+    table.sort(larger, function(i, k)
+      local p, q = queue[i][1] * queue[i][2], queue[k][1] * queue[k][2]
+      return p < q or p == q and i < k
+    end)
+    return table.remove(queue, larger[math.ceil(#larger / 2)] or 1)
+  end
+  local progress = run.roomProgress
+  while #queue > 0 do
+    local n = #ranked
+    local over = n > 0 and units >= (bays > 0 and grid.baseMost or least > 0 and most or grid.roomUnits)
+    local e = over and table.remove(queue, 1) or nextBase()
+    if over or n > 0 and hopeless(e) then
+      rest[#rest + 1] = e
+    else
+      -- the bar follows the first grid.baseRooms bases and stands full over the rest
+      local bar = n < grid.baseRooms and progress or nil
+      if bar then bar.shape, bar.shapes, bar.dock = n + 1, math.min(#shapes, grid.baseRooms), 0 end
+      local room = roomOf(run, P, e, bar)
+      e.count, e.i, e.left, e.bays = countOf(run, P, e, room, e.floors) * weight(room.left), n, room.left, room.bays
+      least, units = math.min(least, room.left), units + room.units
+      if room.bays < bays then bays, top = room.bays, math.huge end
+      if room.bays == bays then top = math.min(top, e.count) end
+      ranked[n + 1] = e
+    end
+  end
+  table.sort(ranked, function(p, q)
+    if p.bays ~= q.bays then return p.bays < q.bays end
+    if p.tall ~= q.tall then return q.tall end
+    if p.count ~= q.count then return p.count < q.count end
+    return p.i < q.i
+  end)
+  for _, e in ipairs(shapes) do if e.extra then rest[#rest + 1] = e end end
+  P.first = ranked[1]
+  expected(run, P, ranked, rest, units, held)
+  local t = {}
+  for i, e in ipairs(ranked) do
+    shapes[i] = e
+    t[i] = string.format("%dx%d %.0f%s", e[1], e[2], e.mean, e.left > 0 and " -" .. e.left or "")
+  end
+  for i, e in ipairs(rest) do shapes[#ranked + i] = e end
+  sab.Debug("grid: bases ranked with their docks (%.2f M units): %s", units / 1e6, table.concat(t, ", "))
+end
+
+-- The docks the best ranked base takes, for "long" the shape that takes the most: { fit = { [macro] = n }, want = { [macro] = n },
+-- shape = "WxD" }. run.roomProgress, when set, follows it: { shape, shapes, dock, docks }.
 ---@async
 function grid.Room(run)
   local P = prepare(run)
@@ -2972,7 +4659,12 @@ function grid.Room(run)
   end
   local progress = run.roomProgress
   if progress then progress.shapes, progress.docks = #P.shapes, total end
-  for i, shape in ipairs(P.shapes) do
+  if P.compact then
+    rankBases(run, P, grid.roomMost)
+    local e = P.shapes[1]
+    best = { fit = roomOf(run, P, e).fit, shape = e[1] .. "x" .. e[2] }
+  end
+  for i, shape in ipairs(best and NONE or P.shapes) do
     if progress then progress.shape, progress.dock = i, 0 end
     local room = dockRoom(P.kit, P.base, shape[1], shape[2], P.tallest, P.S, P.probe.R, P.rootY, run.rootPier, progress)
     local n = 0
@@ -2985,9 +4677,10 @@ function grid.Room(run)
   return { fit = fit, want = want, shape = best and best.shape }
 end
 
--- Packs once per new-cross cost in grid.costs and keeps the best layout.
+-- Packs the best ranked bases of cube and box, else each footprint once per new-cross cost in grid.costs, and keeps the best
+-- layout. again: a second lattice of a station's free connections, false when that leaves an item out too.
 ---@async
-local function pack(run)
+local function pack(run, again)
   local started = getElapsedTime()
   local P = prepare(run)
   local kit, probe, base, cells, s, shapes, tallest, S, height, rootY = P.kit, P.probe, P.base, P.cells, P.s, P.shapes, P.tallest, P.S, P.height, P.rootY
@@ -2995,11 +4688,11 @@ local function pack(run)
   -- the room check's footprint first: a bill capped at its counts that fits there packs once
   local wx, wz = tostring(run.roomShape or ""):match("^(%d+)x(%d+)$")
   if wx and grid.roomShapeFirst then
-    local rx, rz = tonumber(wx), tonumber(wz)
+    local e = not P.compact and { tonumber(wx), tonumber(wz) } or nil
     for i = #shapes, 1, -1 do
-      if shapes[i][1] == rx and shapes[i][2] == rz then table.remove(shapes, i) end
+      if shapes[i][1] == tonumber(wx) and shapes[i][2] == tonumber(wz) then e = table.remove(shapes, i) end
     end
-    table.insert(shapes, 1, { rx, rz })
+    if e then table.insert(shapes, 1, e) end
   end
   local costs = grid.costs or { W_COST }
   sab.Debug("grid: cell %.0f x %.0f x %.0f m in %d^3 occupancy cells, estimated footprint %d x %d cells, %d footprints, %d modules, %.0f module cells, poses %.1f s",
@@ -3008,38 +4701,8 @@ local function pack(run)
   local cands = {}
   local frames, packs, slot, wCost = 0, 0, 0, W_COST
   local centre = C.GetBuildPlotCenterOffset(sab.menu.container)
-  run.packProgress = { pack = 0, packs = #shapes * #costs, module = 0, modules = #base }
-  local rooms = {}
-  local own = false
-  ---@async
-  local function packOne(sx, sz, short)
-    -- the module count restarts with the pack: its setup runs frames before the first module
-    run.packProgress.module = 0
-    local shape = sx .. "x" .. sz
-    rooms[shape] = rooms[shape] or dockRoom(kit, base, sx, sz, tallest, S, probe.R, rootY, run.rootPier)
-    rooms[shape].own = own
-    local lid = grid.lid and math.ceil((cells + (S and S.cells or 0)) / (sx * sz)) or nil
-    local g = layout(kit, base, sx, sz, tallest, run.packProgress, S, probe.R, rootY, run.rootPier, short,
-      short and height + grid.shortRise or nil, rooms[shape], lid)
-    frames, packs = frames + g.frames, packs + 1
-    if g.over then return g end
-    -- a seeded grid keeps the lattice's origin
-    if not S then
-      local H = g.top + 1
-      g.origin = { centre.x - (g.sx - 1) * g.u[1] / 2, centre.y - (H - 1) * g.u[2] / 2, centre.z - (g.sz - 1) * g.u[3] / 2 }
-    end
-    if not cands[1] or #g.failed < #cands[1].failed then
-      cands = { g }
-    elseif #g.failed == #cands[1].failed then
-      cands[#cands + 1] = g
-    end
-    -- a dock left out that the room check has a place for: once more, from here on every dock at that place first
-    if g.missed and not own and grid.openRow then
-      own = true
-      return packOne(sx, sz, short)
-    end
-    return g
-  end
+  run.packProgress = { pack = 1, packs = #shapes * #costs, module = 0, modules = #base }
+  local units = 0
   local function best()
     local g = cands[1]
     for _, c in ipairs(cands) do
@@ -3047,37 +4710,157 @@ local function pack(run)
     end
     return g
   end
+  -- What the plot fitted to the layout so far counts for, docks included, whatever plot stands there now, its km per axis
+  -- and the km3 of its box.
+  local function plotOf(g)
+    local box, km3 = layoutBox(dockState(g, kit)), 1
+    if not box then return 0, { 0, 0, 0 }, 0 end
+    for i = 1, 3 do km3 = km3 * (box.max[i] - box.min[i]) / 1000 end
+    local km = plotKm(run, kit.cell, S, box)
+    return plotCount(km[1], km[2], km[3]), km, km3
+  end
+  -- whether the layout under way is out of the running: an item left out where the best has none or another lattice or a detached grid
+  -- would take over (run.whole: neither is there), or a plot that counts for more than the best's with its connectors
+  local function beaten(g)
+    local b = best()
+    if b and #g.failed > 0 and S and S.loose and not run.whole then return true end
+    if not b or b.left > 0 then return false end
+    if #g.failed > 0 then return true end
+    g.origin = g.origin or { 0, 0, 0 }
+    return plotOf(g) >= worth(b)
+  end
+  local own = false
+  ---@async
+  local function packOne(shape, short, list)
+    -- the module count restarts with the pack: its setup runs frames before the first module
+    run.packProgress.module = 0
+    local sx, sz = shape[1], shape[2]
+    local lid = grid.lid and math.ceil((cells + (S and S.cells or 0)) / (sx * sz)) or nil
+    local room = roomOf(run, P, shape)
+    room.own = own
+    if S then S.before = shape.before end
+    local g = layout(kit, list or base, sx, sz, tallest, run.packProgress, S, probe.R, shape.rootY or rootY, run.rootPier, short,
+      short and not P.compact and height + grid.shortRise or nil, room, lid, P.compact and beaten or nil,
+      P.compact and (grid.close or grid.tidy) and function(g) tighten(g, run) end or nil)
+    g.base = shape
+    frames, packs = frames + g.frames, packs + 1
+    for _, n in pairs(g.workTotal) do units = units + n end
+    if g.over then return g end
+    -- a seeded grid keeps the lattice's origin
+    if not S then
+      local H = g.top + 1
+      g.origin = { centre.x - (g.sx - 1) * g.u[1] / 2, centre.y - (H - 1) * g.u[2] / 2, centre.z - (g.sz - 1) * g.u[3] / 2 }
+    end
+    if P.compact then
+      local count, km, km3 = plotOf(g)
+      if run.detached and run.standing then
+        -- the lanes of both may hold it further off the station than plotKm takes it
+        local at, tests = beside(g, dockState(g, kit), run)
+        units, g.side = units + tests, at
+        km = at and at.km or km
+        count = at and plotCount(km[1], km[2], km[3]) or math.huge
+      end
+      g.plotCount, g.plotKm3, g.boxKm3 = count, km[1] * km[2] * km[3], km3
+      sab.Debug("grid: base %d x %d, %s: %d floors estimated, lid %s, %d rises, top floor %d, plot %d km3 + %d connectors", sx, sz, list == base.largest and "largest first" or "turn by turn", shape.floors or 0,
+        tostring(lid), g.lidRises, g.top, g.plotKm3, g.connectors)
+    end
+    -- past the plot limit the run places nothing
+    g.left = #g.failed + (g.plotCount == math.huge and #base or 0)
+    if not cands[1] or g.left < cands[1].left then
+      cands = { g }
+    elseif g.left == cands[1].left then
+      cands[#cands + 1] = g
+    end
+    -- a dock left out that the room check has a place for: once more, from here on every dock at that place first
+    if g.missed and not own and grid.openRow then
+      own = true
+      return packOne(shape, short, list)
+    end
+    return g
+  end
+  -- the plot a pack of base e is expected to save, as a share of the best one's worth; room: dockRoom's result for e, or none for the
+  -- most it can be
+  local function gainOf(e, room)
+    local b = best()
+    return (b.plotCount - meanCount(function(floors) return math.min(b.plotCount, countOf(run, P, e, room, floors)) end, e.want, leastFloors(P, e))) / worth(b)
+  end
+  -- the packs' units with those of the room checks past the ranking
+  local ranking = 0
+  local function spent() return P.compact and units + (P.units or 0) - ranking >= grid.baseMost end
   -- the estimate is the same for every shape: once a short pack rises over the cap, the rest pack plain only
   local shortPaths = grid.shortPaths
+  -- cube and box: the first bases in both orders, past them, as long as every layout leaves an item out, those that leave fewer
+  -- docks out
+  if P.compact then
+    rankBases(run, P, grid.roomUnits)
+    ranking = P.units or 0
+    -- the best ranked base turn by turn; with nothing left out the base and order expected to save the most follow while that is worth
+    -- their time, else the next that may leave fewer items out; on a station's free connections alone, where a detached grid is the
+    -- way out, only P.first past them
+    local left, cost, n, at = {}, 0, 0, 1
+    for i, e in ipairs(shapes) do
+      left[#left + 1] = { e, base, i <= grid.baseTries }
+      if i <= grid.baseTries and grid.largestFirst then left[#left + 1] = { e, base.largest, true } end
+    end
+    while at do
+      local s, before = table.remove(left, at), units
+      n, at = n + 1, nil
+      run.packProgress.pack, run.packProgress.packs = n, n
+      if not packOne(s[1], true, s[2]).over then cost = math.max(cost, units - before) end
+      local failed, most = cands[1].left, grid.packPrice * cost / 1e6
+      for i, s in ipairs(left) do
+        if failed > 0 then
+          if spent() then break end
+          local may = s[3] or S and S.loose and s[1] == P.first
+          if may or not (S and S.loose) and roomOf(run, P, s[1]).left < failed then at = i break end
+        elseif s[3] and gainOf(s[1], blockOnly(P, s[1])) > most then
+          -- a base without a place for a dock or a build module does not beat one that leaves nothing out
+          local room = roomOf(run, P, s[1])
+          local gain = room.left == 0 and gainOf(s[1], room) or 0
+          if gain > most then at, most = i, gain end
+        end
+      end
+    end
+    shapes = {}
+  end
   for _, shape in ipairs(shapes) do
     for _, cost in ipairs(costs) do
       W_COST = cost
       slot = slot + 1
       run.packProgress.pack = slot
-      if shortPaths and packOne(shape[1], shape[2], true).over then shortPaths = false end
-      if not shortPaths then packOne(shape[1], shape[2], false) end
+      if shortPaths and packOne(shape, true).over then shortPaths = false end
+      if not shortPaths then packOne(shape, false) end
     end
     -- a shape with nothing failed ends the search: the later shapes save connectors at best, at a full pack each
-    if #cands[1].failed == 0 then break end
+    if cands[1].left == 0 then break end
   end
   -- the best short layout leaves an item out, takes more connectors than items or rises a floor over the estimate:
   -- its shape plain too
   local b = best()
-  if b.short and (#b.failed > 0 or b.connectors > #base or b.top > height + 1) then
+  if b.short and (b.left > 0 and not spent() or not P.compact and (b.connectors > #base or b.top > height + 1)) then
     W_COST = b.cost
-    packOne(b.sx, b.sz, false)
+    packOne(b.base, false)
   end
   W_COST = wCost
   -- docks past the room check's counts stay out on any grid
-  local lost = S and S.loose and #cands[1].failed or 0
+  local lost = S and S.loose and cands[1].left or 0
   for _, macro in ipairs(S and not S.loose and cands[1].failed or NONE) do
     if not sab.geo.column(macro) then lost = lost + 1 end
   end
+  if lost > 0 and again then return false end
   if lost > 0 then
+    local shape = run.roomShape
+    run.roomShape = nil
+    if P.compact and S.loose and not run.whole and grid.Seed(run, true, S) and pack(run, true) then return true end
     sab.Debug("grid: %d modules find no place on the station's free connections, a detached grid instead", lost)
     run.seed = nil
     if sab.DetachedRoot(run) then return pack(run) end
-    run.seed = S
+    run.seed, run.roomShape = S, shape
+    if P.compact and S.loose and not run.whole then
+      -- neither: every pack to its end, for the one that leaves the fewest out
+      run.whole = true
+      return pack(run)
+    end
   end
   ---@type table
   local g = best()
@@ -3106,6 +4889,7 @@ local function pack(run)
   grid.last = g
   run.items = emit(g, run, D)
   run.next = 1
+  return true
 end
 
 -- Pack in the background, one budget of checks per frame.
