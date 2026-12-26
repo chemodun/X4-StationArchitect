@@ -446,12 +446,15 @@ local function raiseLanes(g)
   g.laneTop = top
 end
 
+-- the units since the last yield, of every layout and room check together: small ones in a row share a frame's budget
+local sliceWork = 0
+
 ---@async
 local function work(g, n, tag)
-  g.work = g.work + n
+  sliceWork = sliceWork + n
   g.workBy[tag] = (g.workBy[tag] or 0) + n
-  if g.work > grid.budget then
-    g.work = 0
+  if sliceWork > grid.budget then
+    sliceWork = 0
     g.frames = (g.frames or 0) + 1
     -- the slice's units per caller, matched to the frame's length logged by grid.Step
     local parts = {}
@@ -489,7 +492,7 @@ local function poses(g, macro, dedupe, wraps, boxOnly)
   if not list then
     ---@async
     local function charge(n) work(g, n, "poses") end
-    list = buildPoses(g, macro, dedupe, wraps, nil, boxOnly, g.work and charge)
+    list = buildPoses(g, macro, dedupe, wraps, nil, boxOnly, g.workBy and charge)
     if sab.macroConns[macro] and sab.sizes[macro] then poseCache.lists[k] = list end
   end
   return list
@@ -3794,7 +3797,7 @@ end
 -- An empty layout frame of the footprint: the seed's entries, the dock state, a new station's spine.
 local function frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
   local g = { short = short, u = kit.cell, a = kit.arms, R = R, sx = sx, sz = sz, fx = R * sx, fz = R * sz, tallest = tallest, rootY = rootY or 0, pierItem = pierItem, occ = {}, focc = {}, dirty = {},
-    crosses = {}, crossN = 0, cells = {}, memory = {}, changes = { n = 0 }, modules = {}, touched = {}, lean = {}, portAt = {}, spots = {}, top = 0, lid = math.huge, lidRises = 0, floor = 0, floorOf = {}, free = 0, work = 0, workBy = {}, workTotal = {}, whyTotal = {}, climbs = 0, frames = 0, newCrosses = 0, maxPath = MAX_PATH, shortHits = 0, banned = 0, failed = {}, dockLost = {}, commits = 0, laneRefused = 0,
+    crosses = {}, crossN = 0, cells = {}, memory = {}, changes = { n = 0 }, modules = {}, touched = {}, lean = {}, portAt = {}, spots = {}, top = 0, lid = math.huge, lidRises = 0, floor = 0, floorOf = {}, free = 0, workBy = {}, workTotal = {}, whyTotal = {}, climbs = 0, frames = 0, newCrosses = 0, maxPath = MAX_PATH, shortHits = 0, banned = 0, failed = {}, dockLost = {}, commits = 0, laneRefused = 0,
     started = getElapsedTime() }
   if seed then seedGrid(g, seed) end
   dockInit(g, kit)
@@ -4309,7 +4312,7 @@ end
 ---@async
 local function prepare(run)
   local kit = run.kit
-  local probe = { u = kit.cell, a = kit.arms, R = run.subdivide or grid.subdivide, work = 0, workBy = {}, workTotal = {} }
+  local probe = { u = kit.cell, a = kit.arms, R = run.subdivide or grid.subdivide, workBy = {}, workTotal = {} }
   local base, cells, spanXZ, tallest, below, longest, byMacro, turnEnd = {}, 0, 1, 1, 0, 0, {}, {}
   -- the box of all that stands (plotKm)
   run.standing = nil
@@ -4711,12 +4714,16 @@ local function pack(run, again)
     return g
   end
   -- What the plot fitted to the layout so far counts for, docks included, whatever plot stands there now, its km per axis
-  -- and the km3 of its box.
+  -- and the km3 of its box. The faces that stand count for the limit only: no upgrade moves one in.
+  local stands = S and run.standing and sab.PlotFaces(run.standing)
   local function plotOf(g)
     local box, km3 = layoutBox(dockState(g, kit)), 1
     if not box then return 0, { 0, 0, 0 }, 0 end
     for i = 1, 3 do km3 = km3 * (box.max[i] - box.min[i]) / 1000 end
     local km = plotKm(run, kit.cell, S, box)
+    for i = 1, 3 do
+      if stands and math.max(kmOf(box.max[i]), stands.pos[i]) + math.max(kmOf(-box.min[i]), stands.neg[i]) > sab.maxPlotKm then return math.huge, km, km3 end
+    end
     return plotCount(km[1], km[2], km[3]), km, km3
   end
   -- whether the layout under way is out of the running: an item left out where the best has none or another lattice or a detached grid
