@@ -193,6 +193,7 @@ In the game's Extension Options, the Station Architect page has four settings:
   - Options Helper 1.30 or higher is required
   - A station fills its lower floors before it grows higher
   - The search for places for piers and dock areas is faster on stations with connection structures of several races
+  - The game stutters less while the layout of a large station is calculated
 - Fixed
   - A new station with only a wide pier (approach lanes on three sides), or with no pier at all, could end with nothing placed
   - Modules of an upgrade could reach into the station's pier
