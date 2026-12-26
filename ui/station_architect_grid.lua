@@ -4712,7 +4712,9 @@ local function pack(run, again)
   local cands = {}
   local frames, packs, slot, wCost = 0, 0, 0, W_COST
   local centre = C.GetBuildPlotCenterOffset(sab.menu.container)
-  run.packProgress = { pack = 1, packs = #shapes * #costs, module = 0, modules = #base }
+  -- cube and box pack a few layouts, as long as they are worth it: those are the total the panel shows
+  local usual = P.compact and math.min(#shapes, grid.baseTries) * (grid.largestFirst and 2 or 1) or #shapes * #costs
+  run.packProgress = { pack = 1, packs = usual, module = 0, modules = #base }
   local units = 0
   local function best()
     local g = cands[1]
@@ -4820,7 +4822,7 @@ local function pack(run, again)
     while at do
       local s, before = table.remove(left, at), units
       n, at = n + 1, nil
-      run.packProgress.pack, run.packProgress.packs = n, n
+      run.packProgress.pack, run.packProgress.packs = n, math.max(n, usual)
       if not packOne(s[1], true, s[2]).over then cost = math.max(cost, units - before) end
       local failed, most = cands[1].left, grid.packPrice * cost / 1e6
       for i, s in ipairs(left) do
