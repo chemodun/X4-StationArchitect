@@ -31,6 +31,7 @@ ffi.cdef [[
   size_t GetNumUpgradeSlots(UniverseID destructibleid, const char* macroname, const char* upgradetypename);
   UniverseID GetPlayerID(void);
   void RemoveFloatingSequenceFromConstructionPlan(UniverseID holomapid);
+  uint32_t GetNumDropDownOptions(const int dropdownid);
   void SetDropDownActive(const int dropdownid, bool active);
   void SetMouseOverText(int widgetid, const char* text);
   void UpdateConstructionMapItemLoadout(UniverseID holomapid, size_t itemidx, UniverseID defensibleid, UILoadout uiloadout);
@@ -3445,6 +3446,12 @@ function sab.DisplayPanel()
   -- a build from vanilla's displayMenu covers a pending dirty flag; its sliders are new, none is held
   sab.panelDirty, sab.sliding = nil, nil
   saveTopRows("panel")
+  if sab.listOpen then
+    if sab.formTables then sab.formTables.panel = nil end
+    sab.panelTables, sab.panelFrame = nil, nil
+    Helper.clearFrame(menu, PANEL_LAYER)
+    return
+  end
   Helper.clearDataForRefresh(menu, PANEL_LAYER)
   local idle = sab.run == nil
   local buttonHeight = Helper.standardButtonHeight
@@ -3843,16 +3850,48 @@ end
 
 -- *** build menu hooks ***
 
+local function listOver()
+  if sab.listOpen then sab.listOpen, sab.panelDirty = nil, true end
+end
+
 -- A saved plan would replace the station a run builds on: the title bar's list of plans is off meanwhile. Set at every update, vanilla
 -- makes a new list when a plan is saved.
 local function lockPlans(menu)
   local on = sab.run ~= nil
   if not on and not sab.plansLocked then return end
-  sab.plansLocked = on
+  sab.plansLocked = on and (sab.plansLocked or ReadText(PAGE, 173))
   local list = not menu.loadoutMode and menu.titlebartable and GetCellContent(menu.titlebartable, 1, 2)
   if not list then return end
+  if on and sab.listOpen then
+    Helper.closeDropDownOptions(menu.titlebartable, 1, 2)
+    menu.noupdate = false
+    listOver()
+  end
   C.SetDropDownActive(list, not on)
-  C.SetMouseOverText(list, on and ReadText(PAGE, 173) or "")
+  C.SetMouseOverText(list, sab.plansLocked or "")
+end
+
+-- The title bar's list opens where the panel is, and the panel's layer is in front of it: the panel is away while the list is open.
+-- 8.00 does not say when the list closes without a choice, there the panel comes back when the mouse leaves the list.
+local function watchList(menu)
+  local list = menu.titlebartable and GetCellContent(menu.titlebartable, 1, 2)
+  if list ~= sab.titleList then
+    listOver()
+    sab.titleList, sab.listCloses = list, nil
+    if not list then return end
+    for _, entry in ipairs(menu.dropdownScriptMap or {}) do
+      if entry.type == "onDropDownDeactivated" then sab.listCloses = true end
+    end
+    SetScript(list, "onDropDownActivated", function() sab.listOpen, sab.panelDirty = true, true end)
+    SetScript(list, sab.listCloses and "onDropDownDeactivated" or "onDropDownConfirmed", listOver)
+  end
+  if not sab.listOpen or sab.listCloses then return end
+  local x, y = GetLocalMousePosition()
+  if not x then return listOver() end
+  local bar = menu.titleData
+  x, y = x + Helper.viewWidth / 2 - bar.offsetX, Helper.viewHeight / 2 - y - bar.offsetY
+  local options = C.GetNumDropDownOptions(list)
+  if x < bar.nameWidth or x > bar.width or y < 0 or y > (options + 1) * (bar.height + 2 * Helper.borderSize) then listOver() end
 end
 
 local function hookMenu()
@@ -3900,6 +3939,8 @@ local function hookMenu()
     if menu.shown then
       local ok, err = pcall(lockPlans, menu)
       if not ok then sab.Error("the list of saved plans could not be switched: %s", tostring(err)) end
+      ok, err = pcall(watchList, menu)
+      if not ok then sab.Error("the title bar's list could not be watched: %s", tostring(err)) end
     end
     if sab.panelDirty and menu.shown and not sab.sliding then
       sab.panelDirty = nil
@@ -3916,6 +3957,14 @@ local function hookMenu()
         sab.panelFrame = nil
       end
     end
+  end
+  local dropdownLoad = menu.dropdownLoad
+  menu.dropdownLoad = function(...)
+    if sab.run then
+      menu.noupdate = false
+      return
+    end
+    return dropdownLoad(...)
   end
   -- the panel goes up before the info frame, so vanilla's frame keeps the focus it expects
   local displayMenu = menu.displayMenu
@@ -3953,6 +4002,7 @@ local function hookMenu()
     if discarded then plot.shrinkGrowth("build menu closed") end
     sab.run, sab.lastRun, sab.panelDirty, sab.panelTables, sab.panelFrame, sab.plansLocked = nil, nil, nil, nil, nil, nil
     sab.formTables, sab.topRows, sab.room, sab.sliding = nil, {}, nil, nil
+    sab.titleList, sab.listOpen = nil, nil
     -- a new plot's run waiting for its dock room goes with the menu
     if sab.pendingTarget and sab.pendingTarget.waiting then sab.pendingTarget = nil end
     sab.expanded = false
