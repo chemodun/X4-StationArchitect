@@ -199,6 +199,7 @@ In the game's Extension Options, the Station Architect page has four settings:
   - Modules of an upgrade could reach into the station's pier
   - A large upgrade with many habitats could grow past the 20 km plot limit and end with nothing placed
   - Some upgrades of stations built by hand ended with nothing placed
+  - On a plot already 20 km long on one side, docks offered for a station near its edge could end with nothing placed
   - A new station kept a plot up to a kilometre per side larger than it needs
 
 ### [1.44] - 2026-12-21

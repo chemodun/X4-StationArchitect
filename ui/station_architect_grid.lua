@@ -1742,9 +1742,14 @@ end
 -- Whole km a length takes on a plot axis, the margin of a face included.
 local function kmOf(len) return math.max(0, math.ceil((len + 10) / 1000 - 0.001)) end
 
+-- The plot's km on axis i for lo..hi (grid metres) with what stands and the faces that stand: no upgrade moves one in.
+local function seededKm(g, i, lo, hi)
+  local at, own, faces = g.at[i], g.own, g.faces
+  return math.max(kmOf(math.max(hi, own.max[i]) + at), faces.pos[i]) + math.max(kmOf(-math.min(lo, own.min[i]) - at), faces.neg[i])
+end
+
 -- Whether the plot of the block, the docks so far and box b passes the limit: a new station finds its place in it, a
--- standing one keeps its own, the faces whole km from its position. Where the cells round what stands pass it by themselves, only
--- what stands counts.
+-- standing one keeps its own, the faces whole km from its position. Where the cells round what stands pass it, only what stands counts.
 local function pastPlot(g, b)
   local D, F = g.dock, g.dock.F
   if D.all then b = union(D.all, b) end
@@ -1752,9 +1757,8 @@ local function pastPlot(g, b)
     local flo, fhi = F.min[i], i == 2 and g.top * g.u[2] + g.a[2] or F.max[i]
     local lo, hi = b.min[i], b.max[i]
     if g.own then
-      local at = g.at[i]
-      if kmOf(fhi + at) + kmOf(-flo - at) <= sab.maxPlotKm then lo, hi = math.min(lo, flo), math.max(hi, fhi) end
-      if kmOf(math.max(hi, g.own.max[i]) + at) + kmOf(-math.min(lo, g.own.min[i]) - at) > sab.maxPlotKm then return true end
+      if seededKm(g, i, flo, fhi) <= sab.maxPlotKm then lo, hi = math.min(lo, flo), math.max(hi, fhi) end
+      if seededKm(g, i, lo, hi) > sab.maxPlotKm then return true end
     elseif kmOf(math.max(hi, fhi) - math.min(lo, flo) + 10) > sab.maxPlotKm then
       return true
     end
@@ -3807,9 +3811,11 @@ local function frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
   dockInit(g, kit)
   if seed then seedRow(g, seed) end
   -- the crosses that stand count for the plot too
-  for X in pairs(g.own and g.existing or NONE) do
-    g.own = union(g.own, shifted(g.dock.crossBox, { X.node[1] * g.u[1], X.node[2] * g.u[2], X.node[3] * g.u[3] }))
+  for X in pairs(g.existing or NONE) do
+    local b = shifted(g.dock.crossBox, { X.node[1] * g.u[1], X.node[2] * g.u[2], X.node[3] * g.u[3] })
+    g.own = g.own and union(g.own, b) or b
   end
+  g.faces = seed and seed.faces
   -- a standing dock under the block or past the footprint, a strut of the row, a module leaning out have no occupancy cell
   -- there: the dock stage tests their bodies
   for _, M in ipairs(g.modules) do
@@ -4121,8 +4127,13 @@ local function beside(g, D, run)
     for _, z in ipairs(D.zones) do if hit(shifted(z, o), keep) then return false, "an own zone at the station" end end
     return true
   end
-  local base = {}
-  for i = 1, 3 do base[i] = (st.min[i] + st.max[i]) / 2 - (L.min[i] + L.max[i]) / 2 end
+  -- centred on the station, across the side moved in between the plot's faces that stand where it fits there
+  local mid, base, faces = {}, {}, sab.PlotFaces(st)
+  for i = 1, 3 do
+    mid[i] = (st.min[i] + st.max[i]) / 2 - (L.min[i] + L.max[i]) / 2
+    local lo, hi = 10 - faces.neg[i] * 1000 - L.min[i], faces.pos[i] * 1000 - 10 - L.max[i]
+    base[i] = lo <= hi and math.max(lo, math.min(hi, mid[i])) or mid[i]
+  end
   local best
   -- below or above: clear of approach lanes that block every side
   for _, side in ipairs({ { 1, 1 }, { 1, -1 }, { 3, 1 }, { 3, -1 }, { 2, -1 }, { 2, 1 } }) do
@@ -4130,11 +4141,11 @@ local function beside(g, D, run)
     -- from the boxes just apart on the axis, outward until clear
     local t = (L.max[i] - L.min[i] + keep.max[i] - keep.min[i]) / 2
     local o = { base[1], base[2], base[3] }
-    o[i] = base[i] + s * t
+    o[i] = mid[i] + s * t
     local ok, why = clear(o)
     while t <= cap and not ok do
       t = t + u[i] / 4
-      o[i] = base[i] + s * t
+      o[i] = mid[i] + s * t
       ok, why = clear(o)
     end
     if t > cap then
@@ -4358,6 +4369,7 @@ local function prepare(run)
     end
   end
   local S = run.seed
+  if S then S.faces = run.standing and sab.PlotFaces(run.standing) or { pos = { 0, 0, 0 }, neg = { 0, 0, 0 } } end
   local s, minSide = math.ceil((cells * FILL + (S and S.cells or 0)) ^ (1 / 3)), spanXZ + 2
   -- the root pier first (a larger dock would cover its spot), then turn by turn, largest first: the early turns'
   -- small modules find the low lattice still theirs
@@ -4430,7 +4442,10 @@ do
         for di = 1, 6 do if X.used[di] then add("%d", di) end end
       end
     end
-    if S then add("%.1f %.1f %.1f %s %s", S.o0[1], S.o0[2], S.o0[3], tostring(S.docksOnly), tostring(S.loose)) end
+    if S then
+      add("%.1f %.1f %.1f %s %s", S.o0[1], S.o0[2], S.o0[3], tostring(S.docksOnly), tostring(S.loose))
+      add("%s %s", table.concat(S.faces.pos, " "), table.concat(S.faces.neg, " "))
+    end
     for _, E in ipairs(S and S.entries or NONE) do
       t[#t + 1] = E.macro
       box(E.box)
@@ -4725,7 +4740,7 @@ local function pack(run, again)
   end
   -- What the plot fitted to the layout so far counts for, docks included, whatever plot stands there now, its km per axis
   -- and the km3 of its box. The faces that stand count for the limit only: no upgrade moves one in.
-  local stands = S and run.standing and sab.PlotFaces(run.standing)
+  local stands = S and S.faces
   local function plotOf(g)
     local box, km3 = layoutBox(dockState(g, kit)), 1
     if not box then return 0, { 0, 0, 0 }, 0 end

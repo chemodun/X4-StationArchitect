@@ -2118,6 +2118,7 @@ local function roomJob(station, spec, plan, spot)
     local o = e.offset
     parts[#parts + 1] = string.format("%s@%.0f,%.0f,%.0f,%.2f,%.2f,%.2f", e.macro, o.x, o.y, o.z, o.yaw, o.pitch, o.roll)
   end
+  if #entries > 0 then parts[#parts + 1] = "plot " .. plot.facesText(plot.extents()) end
   local key = table.concat(parts, ";")
   local R = sab.room
   if R and R.key == key then
@@ -2850,6 +2851,8 @@ local function progressValues()
   if not run then return 0, 1 end
   local p = run.phase == "pack" and run.packProgress
   if p and p.dock then return p.dock - 1, math.max(1, p.docks) end
+  -- the pack still prepares
+  if run.phase == "pack" and not p then return 0, 1 end
   if p then
     -- a layout past the usual number or a repeated one never takes the bar back
     local total = math.max(1, p.packs * p.modules)
