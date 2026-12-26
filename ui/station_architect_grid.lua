@@ -1743,16 +1743,19 @@ end
 local function kmOf(len) return math.max(0, math.ceil((len + 10) / 1000 - 0.001)) end
 
 -- Whether the plot of the block, the docks so far and box b passes the limit: a new station finds its place in it, a
--- standing one keeps its own, the faces whole km from its position.
+-- standing one keeps its own, the faces whole km from its position. Where the cells round what stands pass it by themselves, only
+-- what stands counts.
 local function pastPlot(g, b)
   local D, F = g.dock, g.dock.F
-  b = union(D.all and union(D.all, b) or b, { min = F.min, max = { F.max[1], g.top * g.u[2] + g.a[2], F.max[3] } })
+  if D.all then b = union(D.all, b) end
   for i = 1, 3 do
+    local flo, fhi = F.min[i], i == 2 and g.top * g.u[2] + g.a[2] or F.max[i]
     local lo, hi = b.min[i], b.max[i]
     if g.own then
-      lo, hi = math.min(lo, g.own.min[i]) + g.at[i], math.max(hi, g.own.max[i]) + g.at[i]
-      if kmOf(hi) + kmOf(-lo) > sab.maxPlotKm then return true end
-    elseif kmOf(hi - lo + 10) > sab.maxPlotKm then
+      local at = g.at[i]
+      if kmOf(fhi + at) + kmOf(-flo - at) <= sab.maxPlotKm then lo, hi = math.min(lo, flo), math.max(hi, fhi) end
+      if kmOf(math.max(hi, g.own.max[i]) + at) + kmOf(-math.min(lo, g.own.min[i]) - at) > sab.maxPlotKm then return true end
+    elseif kmOf(math.max(hi, fhi) - math.min(lo, flo) + 10) > sab.maxPlotKm then
       return true
     end
   end
@@ -3802,6 +3805,10 @@ local function frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
   if seed then seedGrid(g, seed) end
   dockInit(g, kit)
   if seed then seedRow(g, seed) end
+  -- the crosses that stand count for the plot too
+  for X in pairs(g.own and g.existing or NONE) do
+    g.own = union(g.own, shifted(g.dock.crossBox, { X.node[1] * g.u[1], X.node[2] * g.u[2], X.node[3] * g.u[3] }))
+  end
   -- a standing dock under the block or past the footprint, a strut of the row, a module leaning out have no occupancy cell
   -- there: the dock stage tests their bodies
   for _, M in ipairs(g.modules) do
