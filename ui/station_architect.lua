@@ -2850,7 +2850,12 @@ local function progressValues()
   if not run then return 0, 1 end
   local p = run.phase == "pack" and run.packProgress
   if p and p.dock then return p.dock - 1, math.max(1, p.docks) end
-  if p then return (p.pack - 1) * p.modules + p.module, math.max(1, p.packs * p.modules) end
+  if p then
+    -- a layout past the usual number or a repeated one never takes the bar back
+    local total = math.max(1, p.packs * p.modules)
+    p.share = math.max(p.share or 0, ((p.pack - 1) * p.modules + p.module) / total)
+    return p.share * total, total
+  end
   return run.n, math.max(1, run.n + math.max(0, #run.items - run.next + 1))
 end
 
