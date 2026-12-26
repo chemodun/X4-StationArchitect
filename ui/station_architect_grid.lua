@@ -18,7 +18,7 @@ local OPPOSITE = { 2, 1, 4, 3, 6, 5 }
 local ROLLS = { 0, math.pi / 2, math.pi, 3 * math.pi / 2 }
 -- the base budget of work units per frame follows the measured frame towards TARGET_DT, within the bounds; a value
 -- set from outside above MAX_CHECKS is kept as it is
-local CHECKS_PER_FRAME, MIN_CHECKS, MAX_CHECKS, TARGET_DT = 12000, 500, 200000, 0.15
+local CHECKS_PER_FRAME, MIN_CHECKS, MAX_CHECKS, TARGET_DT = 12000, 500, 100000, 0.15
 grid.checksPerFrame = CHECKS_PER_FRAME
 -- the room check's most per frame: it runs while the panel is worked, a pack's tuned budget would stall it
 grid.roomChecks = CHECKS_PER_FRAME
@@ -1989,7 +1989,8 @@ end
 ---@async
 local function chainTo(g, E, m, n)
   if not dockNode(g, m) then return nil end
-  -- the four nearest entries
+  -- the four nearest entries; the frame's budget pays the scan, the layout's own count does not
+  sliceWork = sliceWork + #E / 16
   local near, mx, my, mz, count, worst = {}, m[1], m[2], m[3], 0, math.huge
   for j = 1, #E do
     local e = E[j]
