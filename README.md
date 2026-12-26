@@ -116,7 +116,7 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 ![A run waiting for the plot licence](docs/images/panel_licence.png)
 
-2. The run places the modules one after another, in turns from the bottom up: the station works after its first turn and every turn adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first turn with one pier and one dock area and grows from that pier; habitats and the modules that only feed them come after 30 % of the turns, spread evenly over the rest. The panel shows the progress and the turn, and **Stop** halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The menu's lists are rebuilt once when the run ends, not after every module.
+2. The run places the modules one after another, in turns from the bottom up: the station works after its first turn and every turn adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first turn with one pier and one dock area and grows from that pier; habitats and the modules that only feed them come after 30 % of the turns, spread evenly over the rest. The panel shows the progress and the turn, and **Stop** halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The list of saved construction plans is off until the run ends. The menu's lists are rebuilt once when the run ends, not after every module.
 
 ![A run in progress](docs/images/panel_running.png)
 
@@ -194,6 +194,7 @@ In the game's Extension Options, the Station Architect page has four settings:
   - A station fills its lower floors before it grows higher
   - The search for places for piers and dock areas is faster on stations with connection structures of several races
   - The game stutters less while the layout of a large station is calculated
+  - No saved construction plan can be loaded while a run is on
 - Fixed
   - A new station with only a wide pier (approach lanes on three sides), or with no pier at all, could end with nothing placed
   - Modules of an upgrade could reach into the station's pier

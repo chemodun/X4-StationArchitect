@@ -31,6 +31,8 @@ ffi.cdef [[
   size_t GetNumUpgradeSlots(UniverseID destructibleid, const char* macroname, const char* upgradetypename);
   UniverseID GetPlayerID(void);
   void RemoveFloatingSequenceFromConstructionPlan(UniverseID holomapid);
+  void SetDropDownActive(const int dropdownid, bool active);
+  void SetMouseOverText(int widgetid, const char* text);
   void UpdateConstructionMapItemLoadout(UniverseID holomapid, size_t itemidx, UniverseID defensibleid, UILoadout uiloadout);
   int64_t GetBuildPlotPrice(UniverseID sectorid, UIPosRot location, float x, float y, float z, const char* factionid);
   int64_t GetBuildPlotPayment(UniverseID stationid, bool* positionchanged);
@@ -3841,6 +3843,18 @@ end
 
 -- *** build menu hooks ***
 
+-- A saved plan would replace the station a run builds on: the title bar's list of plans is off meanwhile. Set at every update, vanilla
+-- makes a new list when a plan is saved.
+local function lockPlans(menu)
+  local on = sab.run ~= nil
+  if not on and not sab.plansLocked then return end
+  sab.plansLocked = on
+  local list = not menu.loadoutMode and menu.titlebartable and GetCellContent(menu.titlebartable, 1, 2)
+  if not list then return end
+  C.SetDropDownActive(list, not on)
+  C.SetMouseOverText(list, on and ReadText(PAGE, 173) or "")
+end
+
 local function hookMenu()
   for _, menu in ipairs(Menus) do
     if menu.name == MENU_NAME then
@@ -3882,6 +3896,10 @@ local function hookMenu()
         sab.room.co = nil
         sab.RoomOver()
       end
+    end
+    if menu.shown then
+      local ok, err = pcall(lockPlans, menu)
+      if not ok then sab.Error("the list of saved plans could not be switched: %s", tostring(err)) end
     end
     if sab.panelDirty and menu.shown and not sab.sliding then
       sab.panelDirty = nil
@@ -3933,7 +3951,7 @@ local function hookMenu()
     local discarded = menu.haschanges
     sab.run, plot.stale = nil, nil
     if discarded then plot.shrinkGrowth("build menu closed") end
-    sab.run, sab.lastRun, sab.panelDirty, sab.panelTables, sab.panelFrame = nil, nil, nil, nil, nil
+    sab.run, sab.lastRun, sab.panelDirty, sab.panelTables, sab.panelFrame, sab.plansLocked = nil, nil, nil, nil, nil, nil
     sab.formTables, sab.topRows, sab.room, sab.sliding = nil, {}, nil, nil
     -- a new plot's run waiting for its dock room goes with the menu
     if sab.pendingTarget and sab.pendingTarget.waiting then sab.pendingTarget = nil end
