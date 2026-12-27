@@ -196,12 +196,14 @@ In the game's Extension Options, the Station Architect page has four settings:
   - The game stutters less while the layout of a large station is calculated
   - No saved construction plan can be loaded while a run is on
 - Fixed
-  - The panel no longer covers the first saved plans in the open **Load Plan** list
+  - The panel no longer covers the open **Load Plan** list, nor the loadout list of a module
   - A new station with only a wide pier (approach lanes on three sides), or with no pier at all, could end with nothing placed
   - Modules of an upgrade could reach into the station's pier
   - A large upgrade with many habitats could grow past the 20 km plot limit and end with nothing placed
   - Some upgrades of stations built by hand ended with nothing placed
   - On a plot already 20 km long on one side, docks offered for a station near its edge could end with nothing placed
+  - A station of 20 km with a pier reaching out of its plot could not be extended, nothing was placed
+  - The progress bar could fall back while the layout of an upgrade was calculated
   - A new station kept a plot up to a kilometre per side larger than it needs
 
 ### [1.44] - 2026-12-21

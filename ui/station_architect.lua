@@ -900,6 +900,16 @@ function sab.PlotFaces(box)
   return select(4, plot.change(box, false, true))
 end
 
+-- The part of a box that stands (station frame) within the plot as it is: what the game let stand past a face needs no more plot.
+function sab.InPlot(box)
+  local e, cut = plot.extents(), { min = {}, max = {} }
+  for i = 1, 3 do
+    local lo, hi = PLOT_MARGIN - e.neg[i], e.pos[i] - PLOT_MARGIN
+    cut.min[i], cut.max[i] = math.min(hi, math.max(lo, box.min[i])), math.max(lo, math.min(hi, box.max[i]))
+  end
+  return cut
+end
+
 -- Per axis, the shift of box (metres) that leaves the plot the least growth, then the least plot once a run from an
 -- empty plan has fitted it: its low face just inside a whole km face; 0 where nothing beats the box as it is.
 function sab.PlotShift(box)
@@ -3877,17 +3887,19 @@ local function lockPlans(menu)
   C.SetMouseOverText(list, sab.plansLocked or "")
 end
 
--- The title bar's list opens where the panel is, and the panel's layer is in front of it: the panel is away while the list is open.
+-- The title bar's list (saved plans, in the loadout editor loadouts) opens where the panel is, and the panel's layer is in front of it: the
+-- panel is away while the list is open.
 -- 8.00 does not say when the list closes without a choice: there it is closed when the mouse leaves it. Opened by keyboard it stays open,
 -- and the panel away, until the mouse moves.
 local function watchList(menu)
-  local list = not menu.loadoutMode and menu.titlebartable and GetCellContent(menu.titlebartable, 1, 2) or nil
+  local list = menu.titlebartable and GetCellContent(menu.titlebartable, 1, 2) or nil
   if list ~= sab.titleList then
     listOver()
-    sab.titleList, sab.listCloses = list, nil
+    sab.titleList = list
     if not list then return end
     local scripts, layer = menu.dropdownScriptMap or {}, nil
     for _, entry in ipairs(scripts) do
+      -- vanilla sets it on the list of plans only: once seen it holds for both lists
       if entry.type == "onDropDownDeactivated" then sab.listCloses = true end
       if entry.tableobj == menu.titlebartable then layer = entry.layer end
     end

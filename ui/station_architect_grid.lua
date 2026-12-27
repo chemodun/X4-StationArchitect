@@ -2575,6 +2575,7 @@ local function dockState(g, kit)
       -- nothing hangs on it (yet): emit leaves it out, the plot needs no room for it
       b.bare = v.spine and not (g.onChain or NONE)[v]
       b.fixed = v.spine == true or v == g.root or v.parent.kind == "existing"
+      b.stands = v.parent and v.parent.kind == "existing"
       S.solid[#S.solid + 1] = b
     end
   end
@@ -2585,15 +2586,21 @@ local function dockState(g, kit)
   return S
 end
 
--- Every body the layout places (crosses, modules, docks) in one station-frame box.
+-- Every body the layout places (crosses, modules, docks) in one station-frame box, with those that stand as far as the plot goes.
 local function layoutBox(D)
-  local all
+  local all, stands
   for _, list in ipairs({ D.solid, D.bodies }) do
     for _, b in ipairs(list) do
-      if not b.bare then all = all and union(all, b) or b end
+      if b.stands then
+        stands = stands and union(stands, b) or b
+      elseif not b.bare then
+        all = all and union(all, b) or b
+      end
     end
   end
-  return all and shifted(all, D.shift)
+  all = all and shifted(all, D.shift)
+  stands = stands and sab.InPlot(shifted(stands, D.shift))
+  return all and stands and union(all, stands) or all or stands
 end
 
 -- Run items in build order: the bill order, each module after the crosses and modules it hangs on.
@@ -2802,7 +2809,7 @@ local function plotKm(run, u, S, box)
     for i = 1, 3 do km[i] = S and kmOf(box.max[i]) + kmOf(-box.min[i]) or kmOf(box.max[i] - box.min[i] + 10) end
     return km
   end
-  local st, least = run.standing, nil
+  local st, least = sab.InPlot(run.standing), nil
   for axis = 1, 3, 2 do
     for side = -1, 1, 2 do
       local n = {}
@@ -3739,7 +3746,7 @@ local function seedGrid(g, S)
     local M = { item = { macro = E.macro, placedIdx = E.idx, emitted = true }, node = { 0, 0, 0 }, ports = {}, outPorts = {}, existing = true, column = E.column,
       pose = { pos = { E.pos[1] + shift[1], E.pos[2] + shift[2], E.pos[3] + shift[3] }, rows = E.rows } }
     -- the box in grid metres: node 0 at 0
-    M.box = { min = {}, max = {} }
+    M.box = { min = {}, max = {}, stands = true }
     for i = 1, 3 do
       M.box.min[i] = E.box.min[i] - S.o0[i] + d[i] * u[i]
       M.box.max[i] = E.box.max[i] - S.o0[i] + d[i] * u[i]
@@ -3816,6 +3823,7 @@ local function frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
     g.own = g.own and union(g.own, b) or b
   end
   g.faces = seed and seed.faces
+  if g.own then g.own = shifted(sab.InPlot(shifted(g.own, g.at)), { -g.at[1], -g.at[2], -g.at[3] }) end
   -- a standing dock under the block or past the footprint, a strut of the row, a module leaning out have no occupancy cell
   -- there: the dock stage tests their bodies
   for _, M in ipairs(g.modules) do
@@ -4128,7 +4136,8 @@ local function beside(g, D, run)
     return true
   end
   -- centred on the station, across the side moved in between the plot's faces that stand where it fits there
-  local mid, base, faces = {}, {}, sab.PlotFaces(st)
+  local stands = sab.InPlot(st)
+  local mid, base, faces = {}, {}, sab.PlotFaces(stands)
   for i = 1, 3 do
     mid[i] = (st.min[i] + st.max[i]) / 2 - (L.min[i] + L.max[i]) / 2
     local lo, hi = 10 - faces.neg[i] * 1000 - L.min[i], faces.pos[i] * 1000 - 10 - L.max[i]
@@ -4151,7 +4160,7 @@ local function beside(g, D, run)
     if t > cap then
       sab.Debug("grid: detached layout %s%s blocked up to the plot cap: %s", s > 0 and "+" or "-", AXIS_NAMES[i], why)
     else
-      local f = sab.PlotFaces(union(st, shifted(L, o)))
+      local f = sab.PlotFaces(union(stands, shifted(L, o)))
       local km3 = f.uncapped[1] * f.uncapped[2] * f.uncapped[3]
       local fits = f.uncapped[1] <= sab.maxPlotKm and f.uncapped[2] <= sab.maxPlotKm and f.uncapped[3] <= sab.maxPlotKm
       if not best or (fits and not best.fits) or (fits == best.fits and km3 < best.km3) then
@@ -4241,6 +4250,7 @@ local function bases(run, u, claimed, minSide, S, deepest, modules)
     local d = E.column and lies(E.macro)
     if d then row = row + d.cells end
   end
+  own = own and sab.InPlot(own)
   -- km of the plot on axis i for the block's cells from first (lattice) on: a new station finds its place in the plot
   local function km(i, first, count, under, least)
     if not S then return kmOf(math.max(count * u[i] + under, least) + 10) end
@@ -4369,7 +4379,7 @@ local function prepare(run)
     end
   end
   local S = run.seed
-  if S then S.faces = run.standing and sab.PlotFaces(run.standing) or { pos = { 0, 0, 0 }, neg = { 0, 0, 0 } } end
+  if S then S.faces = run.standing and sab.PlotFaces(sab.InPlot(run.standing)) or { pos = { 0, 0, 0 }, neg = { 0, 0, 0 } } end
   local s, minSide = math.ceil((cells * FILL + (S and S.cells or 0)) ^ (1 / 3)), spanXZ + 2
   -- the root pier first (a larger dock would cover its spot), then turn by turn, largest first: the early turns'
   -- small modules find the low lattice still theirs
@@ -4534,6 +4544,7 @@ local function countOf(run, P, e, room, floors)
   if S then
     if not S.all then
       for _, E in ipairs(S.entries) do S.all = S.all and union(S.all, E.box) or E.box end
+      S.all = S.all and sab.InPlot(S.all)
     end
     box = shifted(box, room.origin)
     if S.all then box = union(box, S.all) end
@@ -4729,7 +4740,8 @@ local function pack(run, again)
   local centre = C.GetBuildPlotCenterOffset(sab.menu.container)
   -- cube and box pack a few layouts, as long as they are worth it: those are the total the panel shows
   local usual = P.compact and math.min(#shapes, grid.baseTries) * (grid.largestFirst and 2 or 1) or #shapes * #costs
-  run.packProgress = { pack = 1, packs = usual, module = 0, modules = #base }
+  -- another lattice or a detached grid packs again: the bar stays where it was
+  run.packProgress = { pack = 1, packs = usual, module = 0, modules = #base, share = run.packProgress and run.packProgress.share }
   local units = 0
   local function best()
     local g = cands[1]
