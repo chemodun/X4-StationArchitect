@@ -23,7 +23,7 @@ Tell the build menu what your station should produce or build: this extension wo
 - Works only inside the open build menu of a station you own, with your own blueprints.
 - Works on the Windows game and on the native Linux game. On the native Linux build only 9.00 is known. The Windows game running on Linux through Proton or Wine should work as on Windows.
 - Verified on the Windows 8.00 and 9.00 builds and on the native Linux 9.00 build of the game. On a build it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and Run stays off; nothing else in the build menu changes.
-- The plot is limited to the game's 20 km: a layout that needs more is refused before anything is placed. Piers and dock areas are capped at the room around the station within that limit, so a station whose trade needs more gets fewer.
+- The plot is limited to the game's 20 km, or to the size it has when it is larger: a layout that needs more is refused before anything is placed. Piers and dock areas are capped at the room around the station within that limit, so a station whose trade needs more gets fewer.
 - Extralarge modules are never planned. Vanilla has none among its blueprints; some total conversions add station-sized ones, and the plan takes the smaller modules instead.
 - Ship build times assume the station has its build drones; a shipyard without them builds several times slower than planned.
 - Docks and storage are sized for a target's whole output, as if all of it sells. A module far above vanilla rates (some modded mining modules make millions of units per hour) can then bring dozens of piers, dock areas and storage modules when its ware is a target, an existing station's starting target included; the docks stop at the room around the station. Pick a smaller kind of module in the ware list where it offers one, or lower the **Docking** sliders and **Storage, hours of flow** to the trade you expect.
@@ -196,6 +196,7 @@ In the game's Extension Options, the Station Architect page has four settings:
   - The game stutters less while the layout of a large station is calculated
   - No saved construction plan can be loaded while a run is on
   - A target far past the 20 km plot limit is reported much earlier, before the whole layout is calculated
+  - The plot limit is read from the game, so a mod that raises it is followed
 - Fixed
   - The panel no longer covers the open **Load Plan** list, nor the loadout list of a module
   - A new station with only a wide pier (approach lanes on three sides), or with no pier at all, could end with nothing placed
@@ -204,6 +205,7 @@ In the game's Extension Options, the Station Architect page has four settings:
   - Some upgrades of stations built by hand ended with nothing placed
   - On a plot already 20 km long on one side, docks offered for a station near its edge could end with nothing placed
   - A station of 20 km with a pier reaching out of its plot could not be extended, nothing was placed
+  - A station with a plot larger than 20 km could not be extended, nothing was placed
   - The progress bar could fall back while the layout of an upgrade was calculated
   - A new station kept a plot up to a kilometre per side larger than it needs
 

@@ -1761,9 +1761,9 @@ local function pastPlot(g, b)
     local flo, fhi = F.min[i], i == 2 and g.top * g.u[2] + g.a[2] or F.max[i]
     local lo, hi = b.min[i], b.max[i]
     if g.own then
-      if seededKm(g, i, flo, fhi) <= sab.maxPlotKm then lo, hi = math.min(lo, flo), math.max(hi, fhi) end
-      if seededKm(g, i, lo, hi) > sab.maxPlotKm then return true end
-    elseif kmOf(math.max(hi, fhi) - math.min(lo, flo) + 10) > sab.maxPlotKm then
+      if seededKm(g, i, flo, fhi) <= sab.plotLimit[i] then lo, hi = math.min(lo, flo), math.max(hi, fhi) end
+      if seededKm(g, i, lo, hi) > sab.plotLimit[i] then return true end
+    elseif kmOf(math.max(hi, fhi) - math.min(lo, flo) + 10) > sab.plotLimit[i] then
       return true
     end
   end
@@ -2802,7 +2802,8 @@ end
 
 -- What a plot of these km per axis counts for: its km3, more the further it is from a cube; past the limit nothing is built.
 local function plotCount(x, y, z)
-  if math.max(x, y, z) > sab.maxPlotKm then return math.huge end
+  local limit = sab.plotLimit
+  if x > limit[1] or y > limit[2] or z > limit[3] then return math.huge end
   return x * y * z * (1 + (grid.baseCube[grid.Shape()] or 0) * (math.max(x, y, z) / math.max(math.min(x, y, z), 1) - 1))
 end
 
@@ -4102,7 +4103,8 @@ local AXIS_NAMES = { "x", "y", "z" }
 -- and its free root clear of the station. km: the plot's per axis; nil when every side is blocked.
 ---@async
 local function beside(g, D, run)
-  local u, cap = g.u, sab.maxPlotKm * 1000
+  local u, limit = g.u, sab.plotLimit
+  local cap = math.max(limit[1], limit[2], limit[3]) * 1000
   local st, zones, seen = run.standing, {}, {}
   for _, list in pairs(run.zones) do
     for _, z in ipairs(list) do
@@ -4167,7 +4169,7 @@ local function beside(g, D, run)
     else
       local f = sab.PlotFaces(union(stands, shifted(L, o)))
       local km3 = f.uncapped[1] * f.uncapped[2] * f.uncapped[3]
-      local fits = f.uncapped[1] <= sab.maxPlotKm and f.uncapped[2] <= sab.maxPlotKm and f.uncapped[3] <= sab.maxPlotKm
+      local fits = f.uncapped[1] <= limit[1] and f.uncapped[2] <= limit[2] and f.uncapped[3] <= limit[3]
       if not best or (fits and not best.fits) or (fits == best.fits and km3 < best.km3) then
         best = { o = o, km3 = km3, km = f.uncapped, fits = fits, axis = i, side = s, t = t }
       end
@@ -4225,7 +4227,7 @@ end
 -- without (plain): sides that fill their plot km, square up to grid.baseRatio, and per side the partner nearest to a square; behind
 -- them (extra) every pair up to grid.aimApart km apart. want: the floors a pack is expected to take. modules: how many the bill has.
 local function bases(run, u, claimed, minSide, S, deepest, modules)
-  local ratio, cap = grid.baseRatio[grid.Shape()] or 1, sab.maxPlotKm
+  local ratio, cap = grid.baseRatio[grid.Shape()] or 1, sab.plotLimit
   -- the docks under the block, their one approach direction down, else flat: the longest, the deepest with its row cell and
   -- the base cells they take together, the standing ones' too
   local long, band, row, lying = 0, 0, 0, {}
@@ -4281,7 +4283,7 @@ local function bases(run, u, claimed, minSide, S, deepest, modules)
     local list, count = {}, math.max(minSide, S and S.size[i] or 0)
     while true do
       local k = side(i, count, 0)
-      if k > cap and list[1] then return list end
+      if k > cap[i] and list[1] then return list end
       local last = list[#list]
       if last and last.km == k then last.count = count else list[#list + 1] = { count = count, km = k } end
       count = count + 1
@@ -4425,7 +4427,7 @@ local function prepare(run)
         -- the root column splits the long side: each half takes the longest module flat, the short side keeps the area
         local long = 2 * longest + 1
         if grid.flatShare and not S and run.rootPier and math.max(sx, sz) < long
-            and long * probe.u[sx > sz and 1 or 3] <= grid.flatShare * sab.maxPlotKm * 1000 then
+            and long * probe.u[sx > sz and 1 or 3] <= grid.flatShare * sab.plotLimit[sx > sz and 1 or 3] * 1000 then
           local short = math.max(minSide, math.floor(side * side / long + 0.5))
           if sx > sz then sx, sz = long, short else sx, sz = short, long end
         end
@@ -4448,7 +4450,7 @@ do
     local u, a, S, t = P.probe.u, P.probe.a, P.S, {}
     local function add(...) t[#t + 1] = string.format(...) end
     local function box(b) add("%.1f %.1f %.1f %.1f %.1f %.1f", b.min[1], b.min[2], b.min[3], b.max[1], b.max[2], b.max[3]) end
-    add("%s %s %s %s", tostring(grid.pierUpright), tostring(grid.roomChains), tostring(grid.openRow), tostring(grid.seedRow))
+    add("%s %s %s %s %s", table.concat(sab.plotLimit, " "), tostring(grid.pierUpright), tostring(grid.roomChains), tostring(grid.openRow), tostring(grid.seedRow))
     add("%s %s %.1f %.1f %.1f %.1f %.1f %.1f %d %d %s", grid.Shape(), P.kit.cross.macro, u[1], u[2], u[3], a[1], a[2], a[3], P.probe.R, P.tallest, run.rootPier and run.rootPier.macro or "")
     for _, b in ipairs(P.base) do if b.dock then t[#t + 1] = b.item.macro .. (b.item == run.rootPier and "!" or "") end end
     for _, list in ipairs(S and { S.crosses, S.row } or NONE) do
@@ -4764,7 +4766,7 @@ local function pack(run, again)
     for i = 1, 3 do km3 = km3 * (box.max[i] - box.min[i]) / 1000 end
     local km = plotKm(run, kit.cell, S, box)
     for i = 1, 3 do
-      if stands and math.max(kmOf(box.max[i]), stands.pos[i]) + math.max(kmOf(-box.min[i]), stands.neg[i]) > sab.maxPlotKm then return math.huge, km, km3 end
+      if stands and math.max(kmOf(box.max[i]), stands.pos[i]) + math.max(kmOf(-box.min[i]), stands.neg[i]) > sab.plotLimit[i] then return math.huge, km, km3 end
     end
     return plotCount(km[1], km[2], km[3]), km, km3
   end
@@ -4780,7 +4782,7 @@ local function pack(run, again)
   -- would take over (run.whole: neither is there), or a plot that counts for more than the best's with its connectors
   local function beaten(g)
     local km = P.compact and heightOf(g) or 0
-    if km > sab.maxPlotKm then
+    if km > sab.plotLimit[2] then
       g.high = km
       return true
     end
@@ -4853,9 +4855,9 @@ local function pack(run, again)
   local shortPaths = grid.shortPaths
   -- more modules than the largest plot takes at grid.mostFill: no layout is tried. high: the km the layouts stopped at the limit
   -- would need at least
-  local most = sab.maxPlotKm * 1000
-  local high = math.ceil(cells * probe.u[1] * probe.u[2] * probe.u[3] / (grid.mostFill * most * most) / 1000)
-  if high > sab.maxPlotKm then
+  local limit = sab.plotLimit
+  local high = math.ceil(cells * probe.u[1] * probe.u[2] * probe.u[3] / (grid.mostFill * limit[1] * limit[3]) / 1e9)
+  if high > limit[2] then
     sab.Debug("grid: %d modules of %.0f cells would need %d km of height on the largest base", #base, cells, high)
     run.tooLarge = high
     return true
@@ -5034,7 +5036,7 @@ function grid.Step(run)
   if coroutine.status(run.packer) == "dead" and run.tooLarge then
     run.packer = nil
     sab.StopRun("the layout is past the plot limit")
-    sab.lastRun = { placed = 0, failed = 0, tooLarge = "> " .. run.tooLarge - 1 }
+    sab.lastRun = { placed = 0, failed = 0, tooLarge = "> " .. run.tooLarge - 1, limit = sab.plotLimit[2] }
     return
   end
   if coroutine.status(run.packer) == "dead" and run.packOnly then

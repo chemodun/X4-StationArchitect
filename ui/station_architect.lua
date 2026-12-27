@@ -594,8 +594,7 @@ end
 local OUTER = { "dockarea", "pier", "buildmodule", "defencemodule", "ventureplatform" }
 local TRIES_PER_FRAME, CHECKS_PER_FRAME = 8, 400
 local ROLLS = { 0, math.pi / 2, math.pi, 3 * math.pi / 2 }
-local MAX_REACH, MAX_SPURS, MAX_PLOT, PLOT_STEP, PLOT_MARGIN = 6, 3, 20000, 1000, 10
-sab.maxPlotKm = MAX_PLOT / 1000
+local MAX_REACH, MAX_SPURS, PLOT_STEP, PLOT_MARGIN = 6, 3, 1000, 10
 local AXES = { "x", "y", "z" }
 local STRAIGHT = 0.9
 local SPUR_GAP = 500
@@ -770,6 +769,7 @@ end
 local function readPlot(run)
   local menu = sab.menu
   local size, centre = C.GetBuildPlotSize(menu.container), C.GetBuildPlotCenterOffset(menu.container)
+  sab.plotLimit = plot.limits()
   run.plot = { min = { centre.x - size.x / 2, centre.y - size.y / 2, centre.z - size.z / 2 },
     max = { centre.x + size.x / 2, centre.y + size.y / 2, centre.z + size.z / 2 } }
 end
@@ -832,6 +832,44 @@ function plot.extents()
   return plot.extentsOf(C.GetBuildPlotSize(menu.container), C.GetBuildPlotCenterOffset(menu.container))
 end
 
+-- The km a plot may take per axis in vanilla: the map menu hands its limit less the opposite side to the helper of its sliders.
+function plot.vanillaLimit()
+  if plot.limit then return plot.limit end
+  local map, most = Helper.getMenu and Helper.getMenu("MapMenu"), nil
+  if map and map.updatePlotSliders then
+    local sliders, data, set = map.plotsliders, map.plotData, Helper.setSliderCellValue
+    map.plotsliders = { { table = { id = 0 }, row = 1, col = 1, dimension = "posX" } }
+    map.plotData = { dimensions = { posX = 0, negX = 0 } }
+    Helper.setSliderCellValue = function(_, _, _, _, max) most = max end
+    local ok, err = pcall(map.updatePlotSliders)
+    map.plotsliders, map.plotData, Helper.setSliderCellValue = sliders, data, set
+    if not ok then sab.Debug("plot limit not read: %s", tostring(err)) end
+  end
+  local read = type(most) == "number" and most >= 1
+  plot.limit = read and math.floor(most) or 20
+  sab.Debug("plot limit %d km, %s", plot.limit, read and "from the map menu" or "assumed")
+  return plot.limit
+end
+
+-- The km the plot may take per axis: vanilla's limit, or what a larger plot has. fresh: a plot not placed yet.
+function plot.limits(fresh)
+  local km = plot.vanillaLimit()
+  local limits = { km, km, km }
+  if fresh then return limits end
+  local have = plot.extents()
+  for i = 1, 3 do
+    if have.pos[i] + have.neg[i] > km * PLOT_STEP + 1 then
+      limits[i] = math.ceil(have.pos[i] / PLOT_STEP - 0.001) + math.ceil(have.neg[i] / PLOT_STEP - 0.001)
+    end
+  end
+  return limits
+end
+
+function plot.longest()
+  local limit = sab.plotLimit or plot.limits()
+  return math.max(limit[1], limit[2], limit[3])
+end
+
 -- The plot box drawn anew after a plot change: at once on 9.00, on 8.00 by plot.flush once no run is on.
 function plot.redraw()
   if plot.update then plot.update(sab.menu.holomap) else plot.stale = true end
@@ -867,12 +905,12 @@ end
 
 -- Each face of the plot moved on its own to whole steps from the station's position that cover box (station
 -- coordinates; the station's position stays inside); shrink lets faces move inwards. Capped per axis.
--- Returns the face moves (metres per axis), whether any face moves, the new faces in steps and the longest axis
--- the box needs before the cap, in metres.
+-- Returns the face moves (metres per axis), whether any face moves, the new faces in steps and, for a box past the
+-- limit, { need, limit } in km of the axis furthest over.
 function plot.change(box, shrink, quiet)
-  local have = plot.extents()
+  local have, limits = plot.extents(), plot.limits()
   local pos, neg, change = { x = 0, y = 0, z = 0 }, { x = 0, y = 0, z = 0 }, false
-  local faces, need = { pos = {}, neg = {}, uncapped = {} }, 0
+  local faces, over = { pos = {}, neg = {}, uncapped = {} }, nil
   for i, axis in ipairs(AXES) do
     local hp, hn = math.ceil(have.pos[i] / PLOT_STEP - 0.001), math.ceil(have.neg[i] / PLOT_STEP - 0.001)
     -- the editor refuses a module whose box ends on a plot face; 1 m slack for the placement's float noise
@@ -880,11 +918,11 @@ function plot.change(box, shrink, quiet)
     local n = math.max(0, math.ceil((PLOT_MARGIN - box.min[i]) / PLOT_STEP - 0.001))
     if not shrink then p, n = math.max(p, hp), math.max(n, hn) end
     if p + n == 0 then p = 1 end
-    need = math.max(need, (p + n) * PLOT_STEP)
     faces.uncapped[i] = p + n
-    if (p + n) * PLOT_STEP > MAX_PLOT then
-      if not quiet then sab.Debug("the layout needs %.1f km on %s, above the plot cap %.0f km", (p + n) * PLOT_STEP / 1000, axis, MAX_PLOT / 1000) end
-      while (p + n) * PLOT_STEP > MAX_PLOT do
+    if p + n > limits[i] then
+      if not over or p + n - limits[i] > over.need - over.limit then over = { need = p + n, limit = limits[i] } end
+      if not quiet then sab.Debug("the layout needs %d km on %s, above the plot cap %d km", p + n, axis, limits[i]) end
+      while p + n > limits[i] do
         if p - hp >= n - hn and p > 0 then p = p - 1 else n = n - 1 end
       end
     end
@@ -892,7 +930,7 @@ function plot.change(box, shrink, quiet)
     if math.abs(pos[axis]) > 1 or math.abs(neg[axis]) > 1 then change = true end
     faces.pos[i], faces.neg[i] = p, n
   end
-  return pos, neg, change, faces, need
+  return pos, neg, change, faces, over
 end
 
 -- The whole-km faces the plot grows to for box (station frame), capped; uncapped: steps per axis before the cap.
@@ -1041,12 +1079,12 @@ end
 function sab.OfferPlot(run)
   local menu, box = sab.menu, run.plotBox
   local sector = ConvertIDTo64Bit(GetComponentData(menu.container, "sectorid"))
-  local pos, neg, change, f, need
-  if box then pos, neg, change, f, need = plot.change(box, false, true) end
+  local pos, neg, change, f, over
+  if box then pos, neg, change, f, over = plot.change(box, false, true) end
   -- a layout past the plot cap would leave modules outside: nothing is placed
-  if need and need > MAX_PLOT then
-    sab.StopRun(string.format("the layout needs %.0f km, above the plot cap", need / 1000))
-    sab.lastRun = { placed = 0, failed = 0, tooLarge = need / 1000 }
+  if over then
+    sab.StopRun(string.format("the layout needs %d km, above the plot cap of %d km", over.need, over.limit))
+    sab.lastRun = { placed = 0, failed = 0, tooLarge = over.need, limit = over.limit }
     return
   end
   local g = run.grid
@@ -2100,6 +2138,8 @@ local function dryRun(bill, moduleRace, spot)
   if editor then
     readPlanState(run, editor)
     if engineLost then return nil end
+  else
+    sab.plotLimit = plot.limits(true)
   end
   run.fromEmpty = run.n == 0
   wantConns(items, true)
@@ -2124,7 +2164,8 @@ local function roomJob(station, spec, plan, spot)
     docks = docks or d.max > d.have
   end
   local entries = spot and {} or sab.ReadPlan()
-  local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace), "shape " .. sab.grid.Shape() }
+  local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace), "shape " .. sab.grid.Shape(),
+    "limit " .. table.concat(plot.limits(spot ~= nil), " ") }
   for macro, n in pairs(counts) do parts[#parts + 1] = macro .. "=" .. n end
   table.sort(parts)
   -- a moved or turned module changes the faces
@@ -2830,8 +2871,8 @@ local function progressText()
   local last = sab.lastRun
   if last and last.declined then return ReadText(PAGE, 143) end
   if last and last.failedTwice then return string.format(tostring(ReadText(PAGE, 163)), last.failedTwice) end
-  if last and last.tooLarge then return string.format(tostring(ReadText(PAGE, 147)), last.tooLarge, MAX_PLOT / 1000) end
-  if last and last.noRoom then return string.format(tostring(ReadText(PAGE, 164)), last.noRoom[1], last.noRoom[2], MAX_PLOT / 1000) end
+  if last and last.tooLarge then return string.format(tostring(ReadText(PAGE, 147)), last.tooLarge, last.limit) end
+  if last and last.noRoom then return string.format(tostring(ReadText(PAGE, 164)), last.noRoom[1], last.noRoom[2], plot.longest()) end
   if not last then return "" end
   local line = string.format(tostring(ReadText(PAGE, last.error and 167 or last.changed and 154 or 107)), last.placed, last.failed)
   if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
@@ -2842,7 +2883,7 @@ end
 local function progressDetail()
   local run = sab.run
   local o = run and run.phase == "confirm" and run.offer
-  if o and o.noRoom then return string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], MAX_PLOT / 1000) end
+  if o and o.noRoom then return string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], plot.longest()) end
   if o then
     return string.format(tostring(ReadText(PAGE, 142)), math.floor(o.size.x / 1000 + 0.5), math.floor(o.size.y / 1000 + 0.5), math.floor(o.size.z / 1000 + 0.5),
       ConvertMoneyString(o.price, false, true, 0, true) .. " " .. ReadText(1001, 101))
@@ -4061,6 +4102,8 @@ local function init()
   RegisterEvent("StationArchitect.ConfigChanged", sab.ReadConfig)
   RegisterEvent("StationArchitect.PlotDialog", sab.OpenPlotDialog)
   sab.ReadConfig()
+  -- before a map opens: UI Extensions raises the limit while a station with a larger plot is selected
+  plot.vanillaLimit()
   hookMenu()
   hookInteractMenu()
   hookMapMenu()
