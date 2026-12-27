@@ -189,7 +189,8 @@ In the game's Extension Options, the Station Architect page has five settings:
   - Option "Trade through piers": the share of the trade planned for piers, the rest goes to dock areas
   - Option "Largest plot": a run may grow the plot past the 20 km limit, up to 40 km
 - Changed
-  - Stations are close to a cube and need a smaller plot, the layout is calculated faster
+  - Stations are close to a cube and need a smaller plot
+  - The layout is calculated much faster, the larger the station, the more noticeable
   - Small stations take short piers where their race has one
   - Where not all piers find room, the dock areas are cut in the same proportion
   - Options Helper 1.30 or higher is required
