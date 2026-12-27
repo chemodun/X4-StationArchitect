@@ -32,6 +32,7 @@ ffi.cdef [[
   UniverseID GetPlayerID(void);
   void RemoveFloatingSequenceFromConstructionPlan(UniverseID holomapid);
   uint32_t GetNumDropDownOptions(const int dropdownid);
+  uint32_t GetDropDownOptionWidth(const int dropdownid);
   void SetDropDownActive(const int dropdownid, bool active);
   void SetMouseOverText(int widgetid, const char* text);
   void UpdateConstructionMapItemLoadout(UniverseID holomapid, size_t itemidx, UniverseID defensibleid, UILoadout uiloadout);
@@ -3877,30 +3878,47 @@ local function lockPlans(menu)
 end
 
 -- The title bar's list opens where the panel is, and the panel's layer is in front of it: the panel is away while the list is open.
--- 8.00 does not say when the list closes without a choice: there it is closed when the mouse leaves it. Opened by keyboard it stays open.
+-- 8.00 does not say when the list closes without a choice: there it is closed when the mouse leaves it. Opened by keyboard it stays open,
+-- and the panel away, until the mouse moves.
 local function watchList(menu)
-  local list = menu.titlebartable and GetCellContent(menu.titlebartable, 1, 2)
+  local list = not menu.loadoutMode and menu.titlebartable and GetCellContent(menu.titlebartable, 1, 2) or nil
   if list ~= sab.titleList then
     listOver()
     sab.titleList, sab.listCloses = list, nil
     if not list then return end
-    for _, entry in ipairs(menu.dropdownScriptMap or {}) do
+    local scripts, layer = menu.dropdownScriptMap or {}, nil
+    for _, entry in ipairs(scripts) do
       if entry.type == "onDropDownDeactivated" then sab.listCloses = true end
+      if entry.tableobj == menu.titlebartable then layer = entry.layer end
     end
-    SetScript(list, "onDropDownActivated", function() sab.listOpen, sab.panelDirty = true, true end)
-    SetScript(list, sab.listCloses and "onDropDownDeactivated" or "onDropDownConfirmed", listOver)
+    -- in vanilla's own table too: it takes them off with the list
+    local function watch(event, script)
+      SetScript(list, event, script)
+      if layer then table.insert(scripts, { layer = layer, tableobj = menu.titlebartable, row = 1, col = 2, type = event, script = script }) end
+    end
+    watch("onDropDownActivated", function()
+      sab.listOpen, sab.panelDirty = true, true
+      sab.listMouse = { GetLocalMousePosition() }
+    end)
+    watch(sab.listCloses and "onDropDownDeactivated" or "onDropDownConfirmed", listOver)
   end
   if not sab.listOpen or sab.listCloses then return end
   local x, y = GetLocalMousePosition()
-  if not x then return listOver() end
+  if not x then return end
+  local moved = x ~= sab.listMouse[1] or y ~= sab.listMouse[2]
   local bar = menu.titleData
   x, y = x + Helper.viewWidth / 2 - bar.offsetX, Helper.viewHeight / 2 - y - bar.offsetY
-  local options = C.GetNumDropDownOptions(list)
-  if x >= bar.nameWidth and x <= bar.width and y >= 0 and y <= (options + 1) * (bar.height + 2 * Helper.borderSize) then
+  -- vanilla shows at most 20 and scrolls the rest
+  local options, width = math.min(C.GetNumDropDownOptions(list), 20), C.GetDropDownOptionWidth(list)
+  if x >= bar.nameWidth and x <= (width > 0 and bar.nameWidth + Helper.borderSize + width or bar.width) and y >= 0 and y <= (options + 1) * (bar.height + 2 * Helper.borderSize) then
     sab.listOpen = "mouse"
     return
   end
-  if sab.listOpen == "mouse" then closeList(menu) end
+  if sab.listOpen == "mouse" then
+    closeList(menu)
+  elseif not moved then
+    return
+  end
   listOver()
 end
 
