@@ -1860,6 +1860,7 @@ local function addOutsideCross(g, node, parent)
   g.crosses[X.key], g.crossN = X, g.crossN + 1
   D.crosses[nkey(node)] = X
   D.boxes[#D.boxes + 1] = shifted(D.crossBox, { node[1] * u[1], node[2] * u[2], node[3] * u[3] })
+  D.boxes[#D.boxes].stands = parent.kind == "existing"
   return X
 end
 

@@ -3899,7 +3899,7 @@ local function watchList(menu)
     if not list then return end
     local scripts, layer = menu.dropdownScriptMap or {}, nil
     for _, entry in ipairs(scripts) do
-      -- vanilla sets it on the list of plans only: once seen it holds for both lists
+      -- 9.00 only, there every list has it
       if entry.type == "onDropDownDeactivated" then sab.listCloses = true end
       if entry.tableobj == menu.titlebartable then layer = entry.layer end
     end
