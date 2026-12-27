@@ -108,6 +108,7 @@ function sab.ReadConfig()
   sab.debugLevel = tostring(sab.cfg.debugLevel or "none")
   sab.countResearch = sab.cfg.countResearch == true or sab.cfg.countResearch == 1
   sab.planner.lShare = math.max(50, math.min(95, tonumber(sab.cfg.pierShare) or 70)) / 100
+  sab.largestPlot = math.max(20, math.min(40, tonumber(sab.cfg.largestPlot) or 20))
   -- the base the grid packs a station on (grid.Shape)
   local shape = sab.cfg.stationShape
   sab.stationShape = (shape == "box" or shape == "long") and shape or "cube"
@@ -856,9 +857,12 @@ function plot.steps(metres)
   return math.floor(metres / PLOT_STEP * 1000 + 0.5) / 1000
 end
 
--- The km the plot may take per axis: vanilla's limit, or what a larger plot has. fresh: a plot not placed yet.
+-- The km the plot may take per axis: vanilla's limit, more when the option allows it, or what a larger plot has.
+-- fresh: a plot not placed yet.
 function plot.limits(fresh)
-  local km = plot.vanillaLimit()
+  local km, most = plot.vanillaLimit(), sab.largestPlot or 20
+  -- 20 is the option's "as the game", also where a mod lowers the limit
+  if most > 20 then km = math.max(km, most) end
   ---@type number[]
   local limits = { km, km, km }
   if fresh then return limits end
@@ -4110,6 +4114,47 @@ local function hookMenu()
   end
 end
 
+-- The plot sliders of the game's menus end at its limit: on a larger plot they would start past their end, which breaks
+-- the menu. There they reach to the size as it is.
+local function fitSlider(scale, most)
+  if type(scale.start) ~= "number" or type(scale[most]) ~= "number" or scale.start <= scale[most] then return end
+  scale[most] = scale.start
+  if scale.max < scale.start then scale.max = scale.start end
+end
+
+local function hookPlotSliders(menu, create)
+  if not menu then return end
+  local function wrap(name, call)
+    local vanilla = menu[name]
+    if vanilla then menu[name] = function(...) return call(vanilla, ...) end end
+  end
+  wrap(create, function(vanilla, ...)
+    vanilla(...)
+    for _, slider in ipairs(menu.plotsliders or {}) do fitSlider(slider.cell.properties, "maxSelect") end
+  end)
+  -- helper name for the length of the call
+  local function through(name, own)
+    return function(vanilla, ...)
+      local before = Helper[name]
+      Helper[name] = own(before)
+      local ok, err = pcall(vanilla, ...)
+      Helper[name] = before
+      if not ok then error(err, 0) end
+    end
+  end
+  wrap("updatePlotSliders", through("setSliderCellValue", function(set)
+    return function(tableobj, row, col, value, most) return set(tableobj, row, col, value, most and math.max(most, value)) end
+  end))
+  -- 8.00 only
+  wrap("updatePlotWidgets", through("createSliderCell", function(make)
+    return function(...)
+      local scale = select(9, ...)
+      if type(scale) == "table" then fitSlider(scale, "maxselect") end
+      return make(...)
+    end
+  end))
+end
+
 local function init()
   RegisterEvent("StationArchitect.ConfigChanged", sab.ReadConfig)
   RegisterEvent("StationArchitect.PlotDialog", sab.OpenPlotDialog)
@@ -4119,6 +4164,8 @@ local function init()
   hookMenu()
   hookInteractMenu()
   hookMapMenu()
+  hookPlotSliders(sab.menu, "displayPlotSize")
+  hookPlotSliders(sab.mapMenu, "createPlotMode")
   sab.Debug("initialised")
 end
 

@@ -70,6 +70,8 @@
       <t id="90002">Off: the resources of a research in progress are a one-time need and add no modules to a plan. On: they count as the station's hourly consumption, as the game reports it, and a plan covers them with production modules.</t>
       <t id="90003">Trade through piers</t>
       <t id="90004">The share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion. Applies to new plans and upgrades, docks that stand always stay.</t>
+      <t id="90005">Largest plot</t>
+      <t id="90006">How far a run may grow the plot along each axis. The game's own sliders stop at 20 km; above that a station can hold more modules, and its plot costs more. At 20 km the limit of the game counts, or that of a mod which raises it. A plot that is larger already keeps its size.</t>
       <t id="90010">Station shape</t>
       <t id="90011">Cube</t>
       <t id="90012">Small plot</t>

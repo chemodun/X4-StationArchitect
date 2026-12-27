@@ -27,6 +27,7 @@
           $countResearch = 0,
           $stationShape = 'cube',
           $pierShare = 70,
+          $largestPlot = 20,
         ]" />
         <do_if value="@player.entity.$StationArchitectConfig == null">
           <set_value name="player.entity.$StationArchitectConfig" exact="$cfg" />
@@ -118,6 +119,19 @@
               <param name="data" value="$cfg" />
               <param name="handle" value="Handle_Slider_Changed" />
               <param name="mouseOverText" value="{1972092448, 90004}" />
+            </run_actions>
+            <run_actions ref="md.Options_Helper.Add_Slider">
+              <param name="id" value="'largestPlot'" />
+              <param name="text" value="{1972092448, 90005}" />
+              <param name="textColSpan" value="6" />
+              <param name="colSpan" value="6" />
+              <param name="min" value="20" />
+              <param name="max" value="40" />
+              <param name="step" value="1" />
+              <param name="suffix" value="' km'" />
+              <param name="data" value="$cfg" />
+              <param name="handle" value="Handle_Slider_Changed" />
+              <param name="mouseOverText" value="{1972092448, 90006}" />
             </run_actions>
 
             <run_actions ref="md.Options_Helper.Add_Title_Row">
