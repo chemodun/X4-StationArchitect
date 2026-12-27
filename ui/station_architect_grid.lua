@@ -4768,16 +4768,16 @@ local function pack(run, again)
     end
     return plotCount(km[1], km[2], km[3]), km, km3
   end
-  -- whether the layout under way is out of the running: an item left out where the best has none or another lattice or a detached grid
-  -- would take over (run.whole: neither is there), or a plot that counts for more than the best's with its connectors
   -- the height in km the plot of layout g comes to at least: its top now, or the floors its cells fill, less grid.overSpare floors the
   -- closing up may take off
   local function heightOf(g)
     local F, floors = g.dock.F, math.max(g.top, math.ceil((cells + g.newCrosses) / (g.sx * g.sz)) - 1) - grid.overSpare
     local hi = math.max(floors, 0) * g.u[2] + g.a[2]
-    if g.own then return seededKm(g, 2, F.min[2], hi) end
+    if g.own then return seededKm(g, 2, g.own.min[2], hi) end
     return kmOf(hi - F.min[2] + 10)
   end
+  -- whether the layout under way is out of the running: an item left out where the best has none or another lattice or a detached grid
+  -- would take over (run.whole: neither is there), or a plot that counts for more than the best's with its connectors
   local function beaten(g)
     local km = P.compact and heightOf(g) or 0
     if km > sab.maxPlotKm then
@@ -4860,7 +4860,7 @@ local function pack(run, again)
     run.tooLarge = high
     return true
   end
-  high = 0
+  high = math.huge
   -- cube and box: the first bases in both orders, past them, as long as every layout leaves an item out, those that leave fewer
   -- docks out
   if P.compact then
@@ -4880,7 +4880,7 @@ local function pack(run, again)
       run.packProgress.pack, run.packProgress.packs = n, math.max(n, usual)
       local g = packOne(s[1], true, s[2])
       if not g.over then cost = math.max(cost, units - before) end
-      if g.high then high = math.max(high, g.high) end
+      if g.high then high = math.min(high, g.high) end
       local failed, most = cands[1] and cands[1].left or 0, grid.packPrice * cost / 1e6
       -- every layout stopped at the limit: the widest base is the last to try
       if not cands[1] then
