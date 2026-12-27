@@ -128,7 +128,7 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 [/list]
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_licence.png[/img]
 [list=1]
-[*] The run places the modules one after another, in turns from the bottom up: the station works after its first turn and every turn adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first turn with one pier and one dock area and grows from that pier; habitats and the modules that only feed them come after 30 % of the turns, spread evenly over the rest. The panel shows the progress and the turn, and [b]Stop[/b] halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The menu's lists are rebuilt once when the run ends, not after every module.
+[*] The run places the modules one after another, in turns from the bottom up: the station works after its first turn and every turn adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first turn with one pier and one dock area and grows from that pier; habitats and the modules that only feed them come after 30 % of the turns, spread evenly over the rest. The panel shows the progress and the turn, and [b]Stop[/b] halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The list of saved construction plans is off until the run ends. The menu's lists are rebuilt once when the run ends, not after every module.
 [/list]
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_running.png[/img]
 
@@ -210,13 +210,17 @@ In the game's Extension Options, the Station Architect page has four settings:
 [*] Options Helper 1.30 or higher is required
 [*] A station fills its lower floors before it grows higher
 [*] The search for places for piers and dock areas is faster on stations with connection structures of several races
+[*] The game stutters less while the layout of a large station is calculated
+[*] No saved construction plan can be loaded while a run is on
 [/list]
 [*] Fixed
 [list]
+[*] The panel no longer covers the first saved plans in the open [b]Load Plan[/b] list
 [*] A new station with only a wide pier (approach lanes on three sides), or with no pier at all, could end with nothing placed
 [*] Modules of an upgrade could reach into the station's pier
 [*] A large upgrade with many habitats could grow past the 20 km plot limit and end with nothing placed
 [*] Some upgrades of stations built by hand ended with nothing placed
+[*] On a plot already 20 km long on one side, docks offered for a station near its edge could end with nothing placed
 [*] A new station kept a plot up to a kilometre per side larger than it needs
 [/list]
 [/list]
