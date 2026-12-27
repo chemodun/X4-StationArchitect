@@ -1749,6 +1749,9 @@ local function kmOf(len) return math.max(0, math.ceil((len + 10) / 1000 - 0.001)
 -- The same from the station to a face that stands at km: the face itself while the length ends inside it.
 local function faceKm(len, km) return len + 10 <= km * 1000 + 1 and km or math.max(kmOf(len), km) end
 
+-- The km a length needs, never past a face that stands round it: one at half a kilometre stays.
+local function needKm(len, km) return km and len + 10 <= km * 1000 + 1 and math.min(kmOf(len), km) or kmOf(len) end
+
 -- The plot's km on axis i for lo..hi (grid metres) with what stands and the faces that stand: no upgrade moves one in.
 local function seededKm(g, i, lo, hi)
   local at, own, faces = g.at[i], g.own, g.faces
@@ -2815,7 +2818,10 @@ end
 local function plotKm(run, u, S, box)
   local km = {}
   if not (run.detached and run.standing) then
-    for i = 1, 3 do km[i] = S and kmOf(box.max[i]) + kmOf(-box.min[i]) or kmOf(box.max[i] - box.min[i] + 10) end
+    local faces = S and S.faces
+    for i = 1, 3 do
+      km[i] = S and needKm(box.max[i], faces and faces.pos[i]) + needKm(-box.min[i], faces and faces.neg[i]) or kmOf(box.max[i] - box.min[i] + 10)
+    end
     return km
   end
   local st, least = sab.InPlot(run.standing), nil
@@ -4268,7 +4274,7 @@ local function bases(run, u, claimed, minSide, S, deepest, modules)
     local hi = lo + count * u[i]
     lo = lo - under
     if own then lo, hi = math.min(lo, own.min[i]), math.max(hi, own.max[i]) end
-    return kmOf(hi) + kmOf(-lo)
+    return needKm(hi, S.faces and S.faces.pos[i]) + needKm(-lo, S.faces and S.faces.neg[i])
   end
   -- the cells of a side before a standing block: where the side takes the fewest km, nearest to its middle
   local function before(i, count)

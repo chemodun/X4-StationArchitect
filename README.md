@@ -151,7 +151,7 @@ The manual route: **Add** puts a row in the bill, with the category of the row a
 
 ![The Bill tab with a connector, three storage modules and a dock area](docs/images/panel_bill.png)
 
-**Run** places the modules on the station's free connections, nearest to the centre first, docks, piers, build and defence modules on outward connections. A connection module in the bill is not placed as such: it is the connector the run inserts when a module finds no free connection, as often as needed, whatever its count.
+**Run** places the modules on the station's free connections, nearest to the centre first, docks, piers, build and defence modules on outward connections. A connection module in the bill is not placed as such: it is the connector the run inserts when a module finds no free connection, up to six per module, whatever its count.
 
 ## Options
 
@@ -162,7 +162,7 @@ In the game's Extension Options, the Station Architect page has five settings:
 - **Count research resources as station consumption** (off by default): the game reports the resources of a research in progress as an hourly consumption of the station, the whole amount over the research time, so a short research with a large bill reads as millions per hour. Off, a plan leaves them out as the one-time need they are. On, a plan covers them with production modules.
 - **Station shape**: the base a run builds a new station on. **Cube** (the default): a square base, the station as close to a cube as its modules and docks allow. **Small plot**: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), and keeps to them up to twelve. **Long**: a base twice as long as wide. A standing station keeps its place; in **Cube** and **Small plot** it grows on its shorter side first.
 - **Trade through piers** (70 % by default, 50 to 95 %): the share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion.
-- **Largest plot** (20 km by default, up to 40 km): how far a run may grow the plot along each axis. The plot sliders of the game stop at 20 km, the game itself does not. Above that a station can hold more modules, its plot costs more, and it can reach over what stands around it: the game checks the neighbours only while you place the plot, not when it grows. At 20 km the limit of the game counts, or that of a mod that raises it. A plot that is larger already keeps its size; the game's own plot sliders can only make it smaller.
+- **Largest plot** (20 km by default, up to 40 km): how far a run may grow the plot along each axis. The plot sliders of the game stop at 20 km, the game itself does not. Above that a station can hold more modules, its plot costs more, and it can reach over what stands around it: the game checks the neighbours only while you place the plot, not when it grows. At 20 km the limit of the game counts, or that of a mod that raises it. A plot that is larger already keeps its size; the game's own plot sliders still end at 20 km, use them only to make it smaller. With more room the shape **Long** may turn out longer.
 - **Debug Level** (None, Debug, Trace) for the game log.
 
 ## Videos

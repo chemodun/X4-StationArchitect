@@ -927,12 +927,13 @@ function plot.change(box, shrink, quiet)
   for i, axis in ipairs(AXES) do
     local hp, hn = plot.steps(have.pos[i]), plot.steps(have.neg[i])
     -- the editor refuses a module whose box ends on a plot face; 1 m slack for the placement's float noise
-    local p = math.max(0, math.ceil((box.max[i] + PLOT_MARGIN) / PLOT_STEP - 0.001))
-    local n = math.max(0, math.ceil((PLOT_MARGIN - box.min[i]) / PLOT_STEP - 0.001))
-    if not shrink then
-      p = box.max[i] + PLOT_MARGIN <= hp * PLOT_STEP + 1 and hp or math.max(p, hp)
-      n = PLOT_MARGIN - box.min[i] <= hn * PLOT_STEP + 1 and hn or math.max(n, hn)
+    local function face(need, stands)
+      local km = math.max(0, math.ceil(need / PLOT_STEP - 0.001))
+      -- a face round the box never moves out, one at half a kilometre neither
+      if need <= stands * PLOT_STEP + 1 then return shrink and math.min(km, stands) or stands end
+      return math.max(km, shrink and 0 or stands)
     end
+    local p, n = face(box.max[i] + PLOT_MARGIN, hp), face(PLOT_MARGIN - box.min[i], hn)
     if p + n == 0 then p = 1 end
     faces.uncapped[i] = p + n
     if p + n > limits[i] then
@@ -2904,7 +2905,7 @@ local function progressDetail()
   local o = run and run.phase == "confirm" and run.offer
   if o and o.noRoom then return string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], plot.limitText()) end
   if o then
-    return string.format(tostring(ReadText(PAGE, 142)), math.floor(o.size.x / 1000 + 0.5), math.floor(o.size.y / 1000 + 0.5), math.floor(o.size.z / 1000 + 0.5),
+    return string.format(tostring(ReadText(PAGE, 142)), plot.kmText(o.size.x / 1000), plot.kmText(o.size.y / 1000), plot.kmText(o.size.z / 1000),
       ConvertMoneyString(o.price, false, true, 0, true) .. " " .. ReadText(1001, 101))
   end
   local item = run and run.items[run.next]
@@ -4117,9 +4118,10 @@ end
 -- The plot sliders of the game's menus end at its limit: on a larger plot they would start past their end, which breaks
 -- the menu. There they reach to the size as it is, and down to the station: vanilla had cut that end to the limit too.
 local function fitSlider(menu, slider, scale, least, most)
-  if type(scale.start) ~= "number" or type(scale[most]) ~= "number" or scale.start <= scale[most] then return end
-  scale[most] = scale.start
+  if type(scale.start) ~= "number" or type(scale[most]) ~= "number" then return end
   if scale.max < scale.start then scale.max = scale.start end
+  if scale.start <= scale[most] then return end
+  scale[most] = scale.start
   local data = menu.plotData
   local reach = data and data.permanent and data.minimumdimensions and data.minimumdimensions[slider.dimension] or 0
   scale[least] = math.max(scale[least] or 0, math.min(reach, scale.start))
