@@ -62,11 +62,21 @@
       <t id="169">%s Dockbereiche und Raumpiere aus Platzmangel ausgelassen</t>
       <t id="170">%s: Platz um die Station für %s der %s, die der Handel braucht</t>
       <t id="172">Platz um die Station wird geprüft</t>
+      <t id="173">Ein gespeicherter Plan kann wieder geladen werden, sobald der Lauf von Stationsarchitekt endet</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Stationsarchitekt</t>
       <t id="90001">Forschungsressourcen als Verbrauch der Station zählen</t>
       <t id="90002">Aus: Die Ressourcen einer laufenden Forschung sind ein einmaliger Bedarf und fügen dem Plan keine Module hinzu. An: Sie zählen als stündlicher Verbrauch der Station, wie das Spiel ihn angibt, und der Plan deckt sie mit Produktionsmodulen.</t>
+      <t id="90003">Handel über Raumpiere</t>
+      <t id="90004">Der Anteil des Handels einer Station, der für Schiffe der Größen L und XL an Raumpieren geplant wird; Schiffe der Größen S und M an Dockbereichen übernehmen den Rest. Ein höherer Anteil plant mehr Raumpiere und weniger Dockbereiche. Finden nicht alle Raumpiere Platz, werden die Dockbereiche im gleichen Verhältnis gekürzt. Gilt für neue Pläne und Erweiterungen, vorhandene Dockbereiche und Raumpiere bleiben immer stehen.</t>
+      <t id="90005">Größter Bauplatz</t>
+      <t id="90006">Wie weit ein Lauf den Bauplatz je Achse vergrößern darf. Die Schieberegler des Spiels enden bei 20 km; darüber fasst eine Station mehr Module, und ihr Bauplatz kostet mehr. Bei 20 km gilt die Grenze des Spiels oder die einer Mod, die sie anhebt. Ein Bauplatz, der schon größer ist, behält seine Größe.</t>
+      <t id="90010">Stationsform</t>
+      <t id="90011">Würfel</t>
+      <t id="90012">Kleiner Bauplatz</t>
+      <t id="90013">Lang</t>
+      <t id="90014">Die Grundfläche, auf der ein Lauf eine neue Station baut. Würfel: eine quadratische Grundfläche, die Station kommt einem Würfel so nahe, wie ihre Module, Dockbereiche und Raumpiere es zulassen. Kleiner Bauplatz: eine Grundfläche für einen kleinen Bauplatz, bis zu 2,5-mal so lang wie breit. In beiden Fällen erhält eine kleine Station kurze Raumpiere mit nur einer Anflugschneise, wenn die Rasse ihrer Module welche hat. Lang: eine Grundfläche, doppelt so lang wie breit. Eine vorhandene Station behält ihren Platz; bei Würfel und Kleiner Bauplatz wächst sie zuerst an ihrer kürzeren Seite.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debug</t>

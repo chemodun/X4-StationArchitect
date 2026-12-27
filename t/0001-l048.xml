@@ -62,11 +62,21 @@
       <t id="169">Pominięto %s obszarów doku i mol z braku miejsca</t>
       <t id="170">%s: miejsce wokół stacji na %s z %s potrzebnych do handlu</t>
       <t id="172">Sprawdzanie miejsca wokół stacji</t>
+      <t id="173">Zapisany plan będzie można ponownie wczytać, gdy Architekt stacji zakończy pracę</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architekt stacji</t>
       <t id="90001">Licz surowce badań jako zużycie stacji</t>
       <t id="90002">Wyłączone: surowce trwających badań to jednorazowa potrzeba i nie dodają modułów do planu. Włączone: liczą się jako godzinowe zużycie stacji, tak jak podaje je gra, a plan pokrywa je modułami produkcyjnymi.</t>
+      <t id="90003">Handel przez mola</t>
+      <t id="90004">Część handlu stacji zaplanowana dla statków L i XL przy molach; resztę obsługują statki S i M w obszarach doku. Większy udział oznacza więcej mol i mniej obszarów doku. Gdy nie wszystkie mola się mieszczą, obszary doku są zmniejszane w tej samej proporcji. Dotyczy nowych planów i rozbudowy, istniejące obszary doku i mola zawsze zostają.</t>
+      <t id="90005">Największa działka</t>
+      <t id="90006">Jak bardzo można powiększyć działkę wzdłuż każdej osi podczas pracy rozszerzenia. Suwaki gry kończą się na 20 km; powyżej tej wartości stacja pomieści więcej modułów, a jej działka kosztuje więcej. Przy 20 km obowiązuje limit gry albo limit moda, który go podnosi. Działka, która już jest większa, zachowuje swój rozmiar.</t>
+      <t id="90010">Kształt stacji</t>
+      <t id="90011">Sześcian</t>
+      <t id="90012">Mała działka</t>
+      <t id="90013">Długi</t>
+      <t id="90014">Podstawa, na której budowana jest nowa stacja. Sześcian: kwadratowa podstawa, stacja jest tak bliska sześcianowi, jak pozwalają na to jej moduły, obszary doku i mola. Mała działka: podstawa dobrana do małej działki, do 2,5 raza dłuższa niż szersza. W obu przypadkach mała stacja otrzymuje krótkie mola z jednym torem podejścia, jeśli rasa jej modułów je posiada. Długi: podstawa dwa razy dłuższa niż szersza. Istniejąca stacja zachowuje swoje miejsce; przy opcjach Sześcian i Mała działka rośnie najpierw na krótszym boku.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debugowanie</t>

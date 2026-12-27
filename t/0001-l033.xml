@@ -62,11 +62,21 @@
       <t id="169">%s zones d'amarrage et jetées laissées de côté faute de place</t>
       <t id="170">%s : place autour de la station pour %s des %s requis par le commerce</t>
       <t id="172">Vérification de la place autour de la station</t>
+      <t id="173">Un plan enregistré pourra de nouveau être chargé à la fin de l'exécution d'Architecte de station</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architecte de station</t>
       <t id="90001">Compter les ressources de recherche comme consommation de la station</t>
       <t id="90002">Désactivé : les ressources d'une recherche en cours sont un besoin ponctuel et n'ajoutent aucun module au plan. Activé : elles comptent comme consommation horaire de la station, telle que le jeu l'indique, et le plan les couvre par des modules de production.</t>
+      <t id="90003">Commerce par les jetées</t>
+      <t id="90004">La part du commerce d'une station prévue pour les vaisseaux L et XL aux jetées ; les vaisseaux S et M aux zones d'amarrage assurent le reste. Une part plus élevée prévoit plus de jetées et moins de zones d'amarrage. Si toutes les jetées ne trouvent pas de place, les zones d'amarrage sont réduites dans la même proportion. S'applique aux nouveaux plans et aux agrandissements, les zones d'amarrage et jetées existantes restent toujours.</t>
+      <t id="90005">Terrain maximal</t>
+      <t id="90006">Jusqu'où une exécution peut agrandir le terrain sur chaque axe. Les curseurs du jeu s'arrêtent à 20 km ; au-delà, une station peut contenir plus de modules et son terrain coûte plus cher. À 20 km, c'est la limite du jeu qui compte, ou celle d'un mod qui la relève. Un terrain déjà plus grand garde sa taille.</t>
+      <t id="90010">Forme de la station</t>
+      <t id="90011">Cube</t>
+      <t id="90012">Petit terrain</t>
+      <t id="90013">Longue</t>
+      <t id="90014">La base sur laquelle une nouvelle station est construite. Cube : une base carrée, la station est aussi proche d'un cube que ses modules, zones d'amarrage et jetées le permettent. Petit terrain : une base choisie pour un petit terrain, jusqu'à 2,5 fois plus longue que large. Dans les deux cas, une petite station reçoit des jetées courtes avec un seul couloir d'approche si la race de ses modules en possède une. Longue : une base deux fois plus longue que large. Une station existante garde sa place ; avec Cube et Petit terrain, elle s'agrandit d'abord sur son côté le plus court.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Débogage</t>

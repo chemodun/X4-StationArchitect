@@ -62,11 +62,21 @@
       <t id="169">%s oblastí doků a mol vynecháno pro nedostatek místa</t>
       <t id="170">%s: místo kolem stanice pro %s z %s, které potřebuje obchod</t>
       <t id="172">Kontrola místa kolem stanice</t>
+      <t id="173">Uložený projekt bude možné znovu nahrát, až běh rozšíření Architekt stanic skončí</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architekt stanic</t>
       <t id="90001">Počítat suroviny výzkumu jako spotřebu stanice</t>
       <t id="90002">Vypnuto: suroviny probíhajícího výzkumu jsou jednorázová potřeba a nepřidávají do plánu žádné moduly. Zapnuto: počítají se jako hodinová spotřeba stanice, jak ji uvádí hra, a plán je pokryje výrobními moduly.</t>
+      <t id="90003">Obchod přes mola</t>
+      <t id="90004">Podíl obchodu stanice plánovaný pro lodě L a XL u mol; zbytek obstarají lodě S a M v oblastech doků. Vyšší podíl plánuje více mol a méně oblastí doků. Pokud se nevejdou všechna mola, oblasti doků se sníží ve stejném poměru. Platí pro nové plány i rozšíření, stojící oblasti doků a mola vždy zůstanou.</t>
+      <t id="90005">Největší parcela</t>
+      <t id="90006">Jak daleko smí běh zvětšit parcelu v každé ose. Posuvníky hry končí na 20 km; nad touto hodnotou se do stanice vejde více modulů a její parcela stojí více. Při 20 km platí limit hry, nebo limit modu, který ho zvyšuje. Parcela, která je už větší, si svou velikost ponechá.</t>
+      <t id="90010">Tvar stanice</t>
+      <t id="90011">Krychle</t>
+      <t id="90012">Malá parcela</t>
+      <t id="90013">Dlouhý</t>
+      <t id="90014">Základna, na které se staví nová stanice. Krychle: čtvercová základna, stanice se blíží krychli, jak jen to její moduly, oblasti doků a mola dovolí. Malá parcela: základna zvolená pro malou parcelu, až 2,5krát delší než širší. V obou případech dostane malá stanice krátká mola s jedním příletovým koridorem, pokud je rasa jejích modulů má. Dlouhý: základna dvakrát delší než širší. Stojící stanice zůstává na svém místě; při volbách Krychle a Malá parcela roste nejprve na kratší straně.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Ladění</t>

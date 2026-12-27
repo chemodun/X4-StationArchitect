@@ -62,11 +62,21 @@
       <t id="169">%s áreas de atracação e píers deixados de fora por falta de espaço</t>
       <t id="170">%s: espaço ao redor da estação para %s dos %s que o comércio precisa</t>
       <t id="172">Verificando o espaço ao redor da estação</t>
+      <t id="173">Um plano salvo poderá ser aberto novamente quando a execução do Arquiteto de Estações terminar</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Arquiteto de Estações</t>
       <t id="90001">Contar os recursos de pesquisa como consumo da estação</t>
       <t id="90002">Desativado: os recursos de uma pesquisa em andamento são uma necessidade única e não adicionam módulos ao plano. Ativado: contam como consumo por hora da estação, como o jogo informa, e o plano os cobre com módulos de produção.</t>
+      <t id="90003">Comércio pelos píers</t>
+      <t id="90004">A parte do comércio de uma estação planejada para naves G e GG nos píers; as naves P e M nas áreas de atracação cuidam do resto. Uma parte maior planeja mais píers e menos áreas de atracação. Quando nem todos os píers cabem, as áreas de atracação são reduzidas na mesma proporção. Vale para novos planos e ampliações; as áreas de atracação e os píers existentes sempre permanecem.</t>
+      <t id="90005">Terreno máximo</t>
+      <t id="90006">Até onde uma execução pode ampliar o terreno em cada eixo. Os controles deslizantes do jogo param em 20 km; acima disso, uma estação comporta mais módulos e seu terreno custa mais. Em 20 km vale o limite do jogo, ou o de um mod que o aumente. Um terreno que já é maior mantém seu tamanho.</t>
+      <t id="90010">Forma da estação</t>
+      <t id="90011">Cubo</t>
+      <t id="90012">Terreno pequeno</t>
+      <t id="90013">Longa</t>
+      <t id="90014">A base sobre a qual uma nova estação é construída. Cubo: uma base quadrada, a estação fica tão próxima de um cubo quanto seus módulos, áreas de atracação e píers permitem. Terreno pequeno: uma base escolhida para um terreno pequeno, até 2,5 vezes mais longa do que larga. Em ambos os casos, uma estação pequena recebe píers curtos com uma única faixa de aproximação, se a raça dos seus módulos tiver um. Longa: uma base com o dobro do comprimento em relação à largura. Uma estação existente mantém seu lugar; em Cubo e Terreno pequeno, ela cresce primeiro no lado mais curto.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Depuração</t>

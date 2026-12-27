@@ -62,11 +62,21 @@
       <t id="169">%s áreas de atraque y embarcaderos omitidos por falta de espacio</t>
       <t id="170">%s: espacio alrededor de la estación para %s de los %s que necesita el comercio</t>
       <t id="172">Comprobando el espacio alrededor de la estación</t>
+      <t id="173">Se podrá volver a cargar un plan guardado cuando termine la ejecución de Arquitecto de estaciones</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Arquitecto de estaciones</t>
       <t id="90001">Contar los recursos de investigación como consumo de la estación</t>
       <t id="90002">Desactivado: los recursos de una investigación en curso son una necesidad puntual y no añaden módulos al plan. Activado: cuentan como consumo por hora de la estación, tal como lo indica el juego, y el plan los cubre con módulos de producción.</t>
+      <t id="90003">Comercio por embarcaderos</t>
+      <t id="90004">La parte del comercio de una estación prevista para naves G y XG en los embarcaderos; las naves P y M en las áreas de atraque se encargan del resto. Una parte mayor prevé más embarcaderos y menos áreas de atraque. Si no caben todos los embarcaderos, las áreas de atraque se reducen en la misma proporción. Se aplica a planes nuevos y ampliaciones; las áreas de atraque y los embarcaderos existentes siempre se conservan.</t>
+      <t id="90005">Parcela máxima</t>
+      <t id="90006">Hasta dónde puede una ejecución ampliar la parcela en cada eje. Los controles deslizantes del juego llegan a 20 km; por encima, una estación puede albergar más módulos y su parcela cuesta más. Con 20 km rige el límite del juego, o el de un mod que lo aumente. Una parcela que ya es mayor conserva su tamaño.</t>
+      <t id="90010">Forma de la estación</t>
+      <t id="90011">Cubo</t>
+      <t id="90012">Parcela pequeña</t>
+      <t id="90013">Alargada</t>
+      <t id="90014">La base sobre la que se construye una estación nueva. Cubo: una base cuadrada, la estación se acerca a un cubo tanto como lo permiten sus módulos, áreas de atraque y embarcaderos. Parcela pequeña: una base elegida para una parcela pequeña, hasta 2,5 veces más larga que ancha. En ambos casos, una estación pequeña recibe embarcaderos cortos con un solo carril de aproximación si la raza de sus módulos los tiene. Alargada: una base el doble de larga que de ancha. Una estación existente conserva su lugar; con Cubo y Parcela pequeña crece primero por su lado más corto.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Depuración</t>

@@ -62,11 +62,21 @@
       <t id="169">%s aree di attracco e moli esclusi per mancanza di spazio</t>
       <t id="170">%s: spazio attorno alla stazione per %s dei %s richiesti dal commercio</t>
       <t id="172">Verifica dello spazio attorno alla stazione</t>
+      <t id="173">Un piano salvato potrà essere caricato di nuovo al termine dell'esecuzione di Architetto di stazioni</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Architetto di stazioni</t>
       <t id="90001">Conta le risorse di ricerca come consumi della stazione</t>
       <t id="90002">Disattivato: le risorse di una ricerca in corso sono un fabbisogno una tantum e non aggiungono moduli al piano. Attivato: contano come consumo orario della stazione, come lo indica il gioco, e il piano le copre con moduli di produzione.</t>
+      <t id="90003">Commercio tramite moli</t>
+      <t id="90004">La quota del commercio di una stazione prevista per le navi L e XL ai moli; le navi S e M alle aree di attracco si occupano del resto. Una quota più alta prevede più moli e meno aree di attracco. Se non tutti i moli trovano spazio, le aree di attracco vengono ridotte nella stessa proporzione. Vale per i nuovi piani e gli ampliamenti; le aree di attracco e i moli esistenti restano sempre.</t>
+      <t id="90005">Lotto massimo</t>
+      <t id="90006">Fino a che punto un'esecuzione può ampliare il lotto lungo ogni asse. I cursori del gioco si fermano a 20 km; oltre, una stazione può contenere più moduli e il suo lotto costa di più. A 20 km vale il limite del gioco, o quello di una mod che lo aumenta. Un lotto già più grande mantiene le sue dimensioni.</t>
+      <t id="90010">Forma della stazione</t>
+      <t id="90011">Cubo</t>
+      <t id="90012">Lotto piccolo</t>
+      <t id="90013">Lunga</t>
+      <t id="90014">La base su cui viene costruita una nuova stazione. Cubo: una base quadrata, la stazione è vicina a un cubo quanto lo permettono i suoi moduli, aree di attracco e moli. Lotto piccolo: una base scelta per un lotto piccolo, fino a 2,5 volte più lunga che larga. In entrambi i casi una stazione piccola riceve moli corti con una sola corsia di avvicinamento, se la razza dei suoi moduli ne ha uno. Lunga: una base lunga il doppio della larghezza. Una stazione esistente mantiene il suo posto; con Cubo e Lotto piccolo cresce prima sul lato più corto.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debug</t>

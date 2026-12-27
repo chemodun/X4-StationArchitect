@@ -62,11 +62,21 @@
       <t id="169">%s dok alanı ve iskele yer olmadığı için dışarıda bırakıldı</t>
       <t id="170">%s: istasyon çevresinde %s adet için yer var, ticaretin ihtiyacı %s</t>
       <t id="172">İstasyon çevresindeki yer kontrol ediliyor</t>
+      <t id="173">Kayıtlı bir plan, İstasyon Mimarı'nın çalışması bitince yeniden yüklenebilir</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">İstasyon Mimarı</t>
       <t id="90001">Araştırma kaynaklarını istasyon tüketimi olarak say</t>
       <t id="90002">Kapalı: süren bir araştırmanın kaynakları tek seferlik bir ihtiyaçtır ve plana modül eklemez. Açık: oyunun bildirdiği gibi istasyonun saatlik tüketimi sayılır ve plan bunları üretim modülleriyle karşılar.</t>
+      <t id="90003">İskeleler üzerinden ticaret</t>
+      <t id="90004">Bir istasyonun ticaretinin, iskelelerdeki L ve XL gemiler için planlanan payı; kalanını dok alanlarındaki S ve M gemiler üstlenir. Daha yüksek bir pay daha çok iskele ve daha az dok alanı planlar. Tüm iskeleler yer bulamazsa dok alanları da aynı oranda azaltılır. Yeni planlar ve genişletmeler için geçerlidir, mevcut dok alanları ve iskeleler her zaman kalır.</t>
+      <t id="90005">En büyük arazi</t>
+      <t id="90006">Bir çalışmanın araziyi her eksende ne kadar büyütebileceği. Oyunun kaydırıcıları 20 km'de durur; bunun üzerinde bir istasyon daha çok modül alabilir ve arazisi daha pahalı olur. 20 km'de oyunun sınırı ya da onu yükselten bir modun sınırı geçerlidir. Zaten daha büyük olan bir arazi boyutunu korur.</t>
+      <t id="90010">İstasyon şekli</t>
+      <t id="90011">Küp</t>
+      <t id="90012">Küçük arazi</t>
+      <t id="90013">Uzun</t>
+      <t id="90014">Yeni bir istasyonun üzerine kurulduğu taban. Küp: kare bir taban, istasyon modüllerinin, dok alanlarının ve iskelelerinin izin verdiği ölçüde küpe yakın olur. Küçük arazi: küçük bir arazi için seçilen taban, uzunluğu genişliğinin en fazla 2,5 katıdır. Her ikisinde de modül ırkında varsa küçük bir istasyon tek yaklaşma koridorlu kısa iskeleler alır. Uzun: uzunluğu genişliğinin iki katı olan bir taban. Mevcut bir istasyon yerini korur; Küp ve Küçük arazi seçeneklerinde önce kısa kenarından büyür.</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Hata ayıklama</t>
