@@ -863,11 +863,8 @@ function plot.limits(fresh)
   local limits = { km, km, km }
   if fresh then return limits end
   local have = plot.extents()
-  for i = 1, 3 do
-    if have.pos[i] + have.neg[i] > km * PLOT_STEP + 1 then
-      limits[i] = plot.steps(have.pos[i]) + plot.steps(have.neg[i])
-    end
-  end
+  -- never below the faces plot.change starts from
+  for i = 1, 3 do limits[i] = math.max(km, plot.steps(have.pos[i]) + plot.steps(have.neg[i])) end
   return limits
 end
 
@@ -928,7 +925,10 @@ function plot.change(box, shrink, quiet)
     -- the editor refuses a module whose box ends on a plot face; 1 m slack for the placement's float noise
     local p = math.max(0, math.ceil((box.max[i] + PLOT_MARGIN) / PLOT_STEP - 0.001))
     local n = math.max(0, math.ceil((PLOT_MARGIN - box.min[i]) / PLOT_STEP - 0.001))
-    if not shrink then p, n = math.max(p, hp), math.max(n, hn) end
+    if not shrink then
+      p = box.max[i] + PLOT_MARGIN <= hp * PLOT_STEP + 1 and hp or math.max(p, hp)
+      n = PLOT_MARGIN - box.min[i] <= hn * PLOT_STEP + 1 and hn or math.max(n, hn)
+    end
     if p + n == 0 then p = 1 end
     faces.uncapped[i] = p + n
     if p + n > limits[i] then

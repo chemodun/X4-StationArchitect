@@ -1746,10 +1746,13 @@ end
 -- Whole km a length takes on a plot axis, the margin of a face included.
 local function kmOf(len) return math.max(0, math.ceil((len + 10) / 1000 - 0.001)) end
 
+-- The same from the station to a face that stands at km: the face itself while the length ends inside it.
+local function faceKm(len, km) return len + 10 <= km * 1000 + 1 and km or math.max(kmOf(len), km) end
+
 -- The plot's km on axis i for lo..hi (grid metres) with what stands and the faces that stand: no upgrade moves one in.
 local function seededKm(g, i, lo, hi)
   local at, own, faces = g.at[i], g.own, g.faces
-  return math.max(kmOf(math.max(hi, own.max[i]) + at), faces.pos[i]) + math.max(kmOf(-math.min(lo, own.min[i]) - at), faces.neg[i])
+  return faceKm(math.max(hi, own.max[i]) + at, faces.pos[i]) + faceKm(-math.min(lo, own.min[i]) - at, faces.neg[i])
 end
 
 -- Whether the plot of the block, the docks so far and box b passes the limit: a new station finds its place in it, a
@@ -4766,7 +4769,7 @@ local function pack(run, again)
     for i = 1, 3 do km3 = km3 * (box.max[i] - box.min[i]) / 1000 end
     local km = plotKm(run, kit.cell, S, box)
     for i = 1, 3 do
-      if stands and math.max(kmOf(box.max[i]), stands.pos[i]) + math.max(kmOf(-box.min[i]), stands.neg[i]) > sab.plotLimit[i] then return math.huge, km, km3 end
+      if stands and faceKm(box.max[i], stands.pos[i]) + faceKm(-box.min[i], stands.neg[i]) > sab.plotLimit[i] then return math.huge, km, km3 end
     end
     return plotCount(km[1], km[2], km[3]), km, km3
   end
