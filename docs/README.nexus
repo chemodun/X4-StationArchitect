@@ -206,7 +206,8 @@ In the game's Extension Options, the Station Architect page has five settings:
 [/list]
 [*] Changed
 [list]
-[*] Stations are close to a cube and need a smaller plot, the layout is calculated faster
+[*] Stations are close to a cube and need a smaller plot
+[*] The layout is calculated much faster, the larger the station, the more noticeable
 [*] Small stations take short piers where their race has one
 [*] Where not all piers find room, the dock areas are cut in the same proportion
 [*] Options Helper 1.30 or higher is required
