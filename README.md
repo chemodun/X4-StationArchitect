@@ -151,7 +151,7 @@ The manual route: **Add** puts a row in the bill, with the category of the row a
 
 ![The Bill tab with a connector, three storage modules and a dock area](docs/images/panel_bill.png)
 
-**Run** places the modules on the station's free connections, nearest to the centre first, docks, piers, build and defence modules on outward connections. Connection modules in the bill are not placed as such: they are the budget of connectors the run may insert when a module finds no free connection.
+**Run** places the modules on the station's free connections, nearest to the centre first, docks, piers, build and defence modules on outward connections. A connection module in the bill is not placed as such: it is the connector the run inserts when a module finds no free connection, as often as needed, whatever its count.
 
 ## Options
 
@@ -206,6 +206,7 @@ In the game's Extension Options, the Station Architect page has four settings:
   - On a plot already 20 km long on one side, docks offered for a station near its edge could end with nothing placed
   - A station of 20 km with a pier reaching out of its plot could not be extended, nothing was placed
   - A station with a plot larger than 20 km could not be extended, nothing was placed
+  - A plot whose sides are not whole kilometres from the station grew by up to a kilometre although nothing reached past it
   - The progress bar could fall back while the layout of an upgrade was calculated
   - A new station kept a plot up to a kilometre per side larger than it needs
 

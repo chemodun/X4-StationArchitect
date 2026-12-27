@@ -851,23 +851,35 @@ function plot.vanillaLimit()
   return plot.limit
 end
 
+-- Metres of a face as steps, whole ones exact.
+function plot.steps(metres)
+  return math.floor(metres / PLOT_STEP * 1000 + 0.5) / 1000
+end
+
 -- The km the plot may take per axis: vanilla's limit, or what a larger plot has. fresh: a plot not placed yet.
 function plot.limits(fresh)
   local km = plot.vanillaLimit()
+  ---@type number[]
   local limits = { km, km, km }
   if fresh then return limits end
   local have = plot.extents()
   for i = 1, 3 do
     if have.pos[i] + have.neg[i] > km * PLOT_STEP + 1 then
-      limits[i] = math.ceil(have.pos[i] / PLOT_STEP - 0.001) + math.ceil(have.neg[i] / PLOT_STEP - 0.001)
+      limits[i] = plot.steps(have.pos[i]) + plot.steps(have.neg[i])
     end
   end
   return limits
 end
 
-function plot.longest()
+function plot.kmText(km)
+  return string.format(km % 1 == 0 and "%d" or "%.1f", km)
+end
+
+-- The limit for a message: one number, or all three when they differ.
+function plot.limitText()
   local limit = sab.plotLimit or plot.limits()
-  return math.max(limit[1], limit[2], limit[3])
+  local x, y, z = plot.kmText(limit[1]), plot.kmText(limit[2]), plot.kmText(limit[3])
+  return x == y and y == z and x or x .. " x " .. y .. " x " .. z
 end
 
 -- The plot box drawn anew after a plot change: at once on 9.00, on 8.00 by plot.flush once no run is on.
@@ -903,8 +915,8 @@ function plot.sameFaces(a, b)
   return true
 end
 
--- Each face of the plot moved on its own to whole steps from the station's position that cover box (station
--- coordinates; the station's position stays inside); shrink lets faces move inwards. Capped per axis.
+-- Each face of the plot that box (station coordinates; the station's position stays inside) passes moved on its own to
+-- a whole step from the station's position; shrink moves all faces, inwards too. Capped per axis.
 -- Returns the face moves (metres per axis), whether any face moves, the new faces in steps and, for a box past the
 -- limit, { need, limit } in km of the axis furthest over.
 function plot.change(box, shrink, quiet)
@@ -912,7 +924,7 @@ function plot.change(box, shrink, quiet)
   local pos, neg, change = { x = 0, y = 0, z = 0 }, { x = 0, y = 0, z = 0 }, false
   local faces, over = { pos = {}, neg = {}, uncapped = {} }, nil
   for i, axis in ipairs(AXES) do
-    local hp, hn = math.ceil(have.pos[i] / PLOT_STEP - 0.001), math.ceil(have.neg[i] / PLOT_STEP - 0.001)
+    local hp, hn = plot.steps(have.pos[i]), plot.steps(have.neg[i])
     -- the editor refuses a module whose box ends on a plot face; 1 m slack for the placement's float noise
     local p = math.max(0, math.ceil((box.max[i] + PLOT_MARGIN) / PLOT_STEP - 0.001))
     local n = math.max(0, math.ceil((PLOT_MARGIN - box.min[i]) / PLOT_STEP - 0.001))
@@ -921,9 +933,10 @@ function plot.change(box, shrink, quiet)
     faces.uncapped[i] = p + n
     if p + n > limits[i] then
       if not over or p + n - limits[i] > over.need - over.limit then over = { need = p + n, limit = limits[i] } end
-      if not quiet then sab.Debug("the layout needs %d km on %s, above the plot cap %d km", p + n, axis, limits[i]) end
+      if not quiet then sab.Debug("the layout needs %.1f km on %s, above the plot cap %.1f km", p + n, axis, limits[i]) end
       while p + n > limits[i] do
         if p - hp >= n - hn and p > 0 then p = p - 1 else n = n - 1 end
+        if not shrink then p, n = math.max(p, hp), math.max(n, hn) end
       end
     end
     pos[axis], neg[axis] = p * PLOT_STEP - have.pos[i], n * PLOT_STEP - have.neg[i]
@@ -1083,8 +1096,8 @@ function sab.OfferPlot(run)
   if box then pos, neg, change, f, over = plot.change(box, false, true) end
   -- a layout past the plot cap would leave modules outside: nothing is placed
   if over then
-    sab.StopRun(string.format("the layout needs %d km, above the plot cap of %d km", over.need, over.limit))
-    sab.lastRun = { placed = 0, failed = 0, tooLarge = over.need, limit = over.limit }
+    sab.StopRun(string.format("the layout needs %.1f km, above the plot cap of %.1f km", over.need, over.limit))
+    sab.lastRun = { placed = 0, failed = 0, tooLarge = plot.kmText(over.need), limit = over.limit }
     return
   end
   local g = run.grid
@@ -2165,7 +2178,7 @@ local function roomJob(station, spec, plan, spot)
   end
   local entries = spot and {} or sab.ReadPlan()
   local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace), "shape " .. sab.grid.Shape(),
-    "limit " .. table.concat(plot.limits(spot ~= nil), " ") }
+    "limit " .. table.concat(plot.limits(spot), " ") }
   for macro, n in pairs(counts) do parts[#parts + 1] = macro .. "=" .. n end
   table.sort(parts)
   -- a moved or turned module changes the faces
@@ -2309,6 +2322,8 @@ local function restartPlacement(run)
     for k, v in pairs(S.fields[it]) do it[k] = v end
     run.items[i] = it
   end
+  -- without it the standing modules are read as at the start: they do not move its faces
+  run.plot = nil
   readPlanState(run, editor)
   run.next, run.placed, run.failed, run.spur, run.lastPlacedIdx, run.phase = 1, 0, 0, nil, nil, "begin"
   sab.planRefresh = true
@@ -2871,8 +2886,8 @@ local function progressText()
   local last = sab.lastRun
   if last and last.declined then return ReadText(PAGE, 143) end
   if last and last.failedTwice then return string.format(tostring(ReadText(PAGE, 163)), last.failedTwice) end
-  if last and last.tooLarge then return string.format(tostring(ReadText(PAGE, 147)), last.tooLarge, last.limit) end
-  if last and last.noRoom then return string.format(tostring(ReadText(PAGE, 164)), last.noRoom[1], last.noRoom[2], plot.longest()) end
+  if last and last.tooLarge then return string.format(tostring(ReadText(PAGE, 147)), last.tooLarge, plot.kmText(last.limit)) end
+  if last and last.noRoom then return string.format(tostring(ReadText(PAGE, 164)), last.noRoom[1], last.noRoom[2], plot.limitText()) end
   if not last then return "" end
   local line = string.format(tostring(ReadText(PAGE, last.error and 167 or last.changed and 154 or 107)), last.placed, last.failed)
   if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
@@ -2883,7 +2898,7 @@ end
 local function progressDetail()
   local run = sab.run
   local o = run and run.phase == "confirm" and run.offer
-  if o and o.noRoom then return string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], plot.longest()) end
+  if o and o.noRoom then return string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], plot.limitText()) end
   if o then
     return string.format(tostring(ReadText(PAGE, 142)), math.floor(o.size.x / 1000 + 0.5), math.floor(o.size.y / 1000 + 0.5), math.floor(o.size.z / 1000 + 0.5),
       ConvertMoneyString(o.price, false, true, 0, true) .. " " .. ReadText(1001, 101))
@@ -3967,11 +3982,8 @@ local function watchList(menu)
     sab.listOpen = "mouse"
     return
   end
-  if sab.listOpen == "mouse" then
-    closeList(menu)
-  elseif not moved then
-    return
-  end
+  if sab.listOpen ~= "mouse" and not moved then return end
+  closeList(menu)
   listOver()
 end
 
