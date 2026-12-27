@@ -105,6 +105,10 @@ grid.connectorKm3 = 1
 grid.rootShare = 0.4
 -- the lid: modules keep under the floors a perfect pack would need, a floor more each time one finds no place there
 grid.lid = true
+-- the floors a layout may stand over the plot limit before its pack is stopped (closing up may lower it)
+grid.overSpare = 5
+-- the share of its cells a plot at the limit takes modules in at most (large stations reach 0.6, crosses included)
+grid.mostFill = 0.75
 -- a finished layout closes up to the next lower whole kilometre of plot, in height and at its sides, while modules and crosses
 -- take no more than closeFill of the cells left; a module takes the place of others closeOusts times at most, closePatience
 -- times without fewer cells waiting, all within closeUnits work units
@@ -4021,7 +4025,7 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
       seenTop, seenFailed = g.top, #g.failed
       if beaten(g) then
         g.over = true
-        sab.Debug("grid: footprint %d x %d stopped at item %d of %d, top %d, %d left out: the best stays ahead", g.sx, g.sz, math.min(slot, #base), #base, g.top, #g.failed)
+        sab.Debug("grid: footprint %d x %d stopped at item %d of %d, top %d, %d left out: %s", g.sx, g.sz, math.min(slot, #base), #base, g.top, #g.failed, g.high and "over the plot limit" or "the best stays ahead")
         for t, n in pairs(g.workBy) do g.workTotal[t] = (g.workTotal[t] or 0) + n end
         return g
       end
@@ -4766,7 +4770,20 @@ local function pack(run, again)
   end
   -- whether the layout under way is out of the running: an item left out where the best has none or another lattice or a detached grid
   -- would take over (run.whole: neither is there), or a plot that counts for more than the best's with its connectors
+  -- the height in km the plot of layout g comes to at least: its top now, or the floors its cells fill, less grid.overSpare floors the
+  -- closing up may take off
+  local function heightOf(g)
+    local F, floors = g.dock.F, math.max(g.top, math.ceil((cells + g.newCrosses) / (g.sx * g.sz)) - 1) - grid.overSpare
+    local hi = math.max(floors, 0) * g.u[2] + g.a[2]
+    if g.own then return seededKm(g, 2, F.min[2], hi) end
+    return kmOf(hi - F.min[2] + 10)
+  end
   local function beaten(g)
+    local km = P.compact and heightOf(g) or 0
+    if km > sab.maxPlotKm then
+      g.high = km
+      return true
+    end
     local b = best()
     if b and #g.failed > 0 and S and S.loose and not run.whole then return true end
     if not b or b.left > 0 then return false end
@@ -4834,6 +4851,16 @@ local function pack(run, again)
   local function spent() return P.compact and units + (P.units or 0) - ranking >= grid.baseMost end
   -- the estimate is the same for every shape: once a short pack rises over the cap, the rest pack plain only
   local shortPaths = grid.shortPaths
+  -- more modules than the largest plot takes at grid.mostFill: no layout is tried. high: the km the layouts stopped at the limit
+  -- would need at least
+  local most = sab.maxPlotKm * 1000
+  local high = math.ceil(cells * probe.u[1] * probe.u[2] * probe.u[3] / (grid.mostFill * most * most) / 1000)
+  if high > sab.maxPlotKm then
+    sab.Debug("grid: %d modules of %.0f cells would need %d km of height on the largest base", #base, cells, high)
+    run.tooLarge = high
+    return true
+  end
+  high = 0
   -- cube and box: the first bases in both orders, past them, as long as every layout leaves an item out, those that leave fewer
   -- docks out
   if P.compact then
@@ -4851,9 +4878,18 @@ local function pack(run, again)
       local s, before = table.remove(left, at), units
       n, at = n + 1, nil
       run.packProgress.pack, run.packProgress.packs = n, math.max(n, usual)
-      if not packOne(s[1], true, s[2]).over then cost = math.max(cost, units - before) end
-      local failed, most = cands[1].left, grid.packPrice * cost / 1e6
-      for i, s in ipairs(left) do
+      local g = packOne(s[1], true, s[2])
+      if not g.over then cost = math.max(cost, units - before) end
+      if g.high then high = math.max(high, g.high) end
+      local failed, most = cands[1] and cands[1].left or 0, grid.packPrice * cost / 1e6
+      -- every layout stopped at the limit: the widest base is the last to try
+      if not cands[1] then
+        local area = s[1][1] * s[1][2]
+        for i, s in ipairs(left) do
+          if s[1][1] * s[1][2] > area then at, area = i, s[1][1] * s[1][2] end
+        end
+      end
+      for i, s in ipairs(cands[1] and left or NONE) do
         if failed > 0 then
           if spent() then break end
           local may = s[3] or S and S.loose and s[1] == P.first
@@ -4882,14 +4918,14 @@ local function pack(run, again)
   -- the best short layout leaves an item out, takes more connectors than items or rises a floor over the estimate:
   -- its shape plain too
   local b = best()
-  if b.short and (b.left > 0 and not spent() or not P.compact and (b.connectors > #base or b.top > height + 1)) then
+  if b and b.short and (b.left > 0 and not spent() or not P.compact and (b.connectors > #base or b.top > height + 1)) then
     W_COST = b.cost
     packOne(b.base, false)
   end
   W_COST = wCost
   -- docks past the room check's counts stay out on any grid
-  local lost = S and S.loose and cands[1].left or 0
-  for _, macro in ipairs(S and not S.loose and cands[1].failed or NONE) do
+  local lost = S and S.loose and (not cands[1] and #base or cands[1].left) or 0
+  for _, macro in ipairs(S and not S.loose and cands[1] and cands[1].failed or NONE) do
     if not sab.geo.column(macro) then lost = lost + 1 end
   end
   if lost > 0 and again then return false end
@@ -4906,6 +4942,10 @@ local function pack(run, again)
       run.whole = true
       return pack(run)
     end
+  end
+  if not cands[1] then
+    run.tooLarge = high
+    return true
   end
   ---@type table
   local g = best()
@@ -4990,6 +5030,12 @@ function grid.Step(run)
     local nx, mx, medx, maxx = stats(T.boost)
     sab.Debug("grid: pack frames: %d at the base budget (mean %.3f s, median %.3f, max %.3f), %d boosted (mean %.3f s, median %.3f, max %.3f)",
       nb, mb, medb, maxb, nx, mx, medx, maxx)
+  end
+  if coroutine.status(run.packer) == "dead" and run.tooLarge then
+    run.packer = nil
+    sab.StopRun("the layout is past the plot limit")
+    sab.lastRun = { placed = 0, failed = 0, tooLarge = "> " .. run.tooLarge - 1 }
+    return
   end
   if coroutine.status(run.packer) == "dead" and run.packOnly then
     run.packer = nil

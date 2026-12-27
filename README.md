@@ -181,7 +181,7 @@ In the game's Extension Options, the Station Architect page has four settings:
 
 ## Changelog
 
-### [1.45] - 2026-12-??
+### [2.00] - 2026-12-??
 
 - Added
   - Option "Station shape": **Cube** (new default), **Small plot** or **Long** (the shape until now)
@@ -195,6 +195,7 @@ In the game's Extension Options, the Station Architect page has four settings:
   - The search for places for piers and dock areas is faster on stations with connection structures of several races
   - The game stutters less while the layout of a large station is calculated
   - No saved construction plan can be loaded while a run is on
+  - A target far past the 20 km plot limit is reported much earlier, before the whole layout is calculated
 - Fixed
   - The panel no longer covers the open **Load Plan** list, nor the loadout list of a module
   - A new station with only a wide pier (approach lanes on three sides), or with no pier at all, could end with nothing placed
