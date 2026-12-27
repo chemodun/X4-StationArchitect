@@ -112,7 +112,7 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 ### Run
 
-1. Press **Run**. The run first finds a layout. When a pier or dock area finds no room within the game's 20 km plot limit, the panel says how many and asks whether to **Continue** without them; the result line counts the docks left out. Where the plot costs money, it then shows the plot size it needs and the licence price, and places nothing until you press **Buy licence**; **Cancel** ends the run at either question.
+1. Press **Run**. The run first finds a layout. When a pier or dock area finds no room within the plot limit (20 km, or the size of a larger plot), the panel says how many and asks whether to **Continue** without them; the result line counts the docks left out. Where the plot costs money, it then shows the plot size it needs and the licence price, and places nothing until you press **Buy licence**; **Cancel** ends the run at either question.
 
 ![A run waiting for the plot licence](docs/images/panel_licence.png)
 
