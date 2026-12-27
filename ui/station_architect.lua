@@ -3850,6 +3850,11 @@ end
 
 -- *** build menu hooks ***
 
+local function closeList(menu)
+  Helper.closeDropDownOptions(menu.titlebartable, 1, 2)
+  menu.noupdate = false
+end
+
 local function listOver()
   if sab.listOpen then sab.listOpen, sab.panelDirty = nil, true end
 end
@@ -3859,12 +3864,12 @@ end
 local function lockPlans(menu)
   local on = sab.run ~= nil
   if not on and not sab.plansLocked then return end
+  local starts = on and not sab.plansLocked
   sab.plansLocked = on and (sab.plansLocked or ReadText(PAGE, 173))
   local list = not menu.loadoutMode and menu.titlebartable and GetCellContent(menu.titlebartable, 1, 2)
   if not list then return end
-  if on and sab.listOpen then
-    Helper.closeDropDownOptions(menu.titlebartable, 1, 2)
-    menu.noupdate = false
+  if starts then
+    closeList(menu)
     listOver()
   end
   C.SetDropDownActive(list, not on)
@@ -3872,7 +3877,7 @@ local function lockPlans(menu)
 end
 
 -- The title bar's list opens where the panel is, and the panel's layer is in front of it: the panel is away while the list is open.
--- 8.00 does not say when the list closes without a choice, there the panel comes back when the mouse leaves the list.
+-- 8.00 does not say when the list closes without a choice: there it is closed when the mouse leaves it. Opened by keyboard it stays open.
 local function watchList(menu)
   local list = menu.titlebartable and GetCellContent(menu.titlebartable, 1, 2)
   if list ~= sab.titleList then
@@ -3891,7 +3896,12 @@ local function watchList(menu)
   local bar = menu.titleData
   x, y = x + Helper.viewWidth / 2 - bar.offsetX, Helper.viewHeight / 2 - y - bar.offsetY
   local options = C.GetNumDropDownOptions(list)
-  if x < bar.nameWidth or x > bar.width or y < 0 or y > (options + 1) * (bar.height + 2 * Helper.borderSize) then listOver() end
+  if x >= bar.nameWidth and x <= bar.width and y >= 0 and y <= (options + 1) * (bar.height + 2 * Helper.borderSize) then
+    sab.listOpen = "mouse"
+    return
+  end
+  if sab.listOpen == "mouse" then closeList(menu) end
+  listOver()
 end
 
 local function hookMenu()
