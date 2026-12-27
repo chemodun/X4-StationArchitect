@@ -4115,11 +4115,14 @@ local function hookMenu()
 end
 
 -- The plot sliders of the game's menus end at its limit: on a larger plot they would start past their end, which breaks
--- the menu. There they reach to the size as it is.
-local function fitSlider(scale, most)
+-- the menu. There they reach to the size as it is, and down to the station: vanilla had cut that end to the limit too.
+local function fitSlider(menu, slider, scale, least, most)
   if type(scale.start) ~= "number" or type(scale[most]) ~= "number" or scale.start <= scale[most] then return end
   scale[most] = scale.start
   if scale.max < scale.start then scale.max = scale.start end
+  local data = menu.plotData
+  local reach = data and data.permanent and data.minimumdimensions and data.minimumdimensions[slider.dimension] or 0
+  scale[least] = math.max(scale[least] or 0, math.min(reach, scale.start))
 end
 
 local function hookPlotSliders(menu, create)
@@ -4130,7 +4133,7 @@ local function hookPlotSliders(menu, create)
   end
   wrap(create, function(vanilla, ...)
     vanilla(...)
-    for _, slider in ipairs(menu.plotsliders or {}) do fitSlider(slider.cell.properties, "maxSelect") end
+    for _, slider in ipairs(menu.plotsliders or {}) do fitSlider(menu, slider, slider.cell.properties, "minSelect", "maxSelect") end
   end)
   -- helper name for the length of the call
   local function through(name, own)
@@ -4147,9 +4150,13 @@ local function hookPlotSliders(menu, create)
   end))
   -- 8.00 only
   wrap("updatePlotWidgets", through("createSliderCell", function(make)
+    -- one call per slider, in their order
+    local i = 0
     return function(...)
       local scale = select(9, ...)
-      if type(scale) == "table" then fitSlider(scale, "maxselect") end
+      i = i + 1
+      local slider = menu.plotsliders[i]
+      if slider and type(scale) == "table" then fitSlider(menu, slider, scale, "minselect", "maxselect") end
       return make(...)
     end
   end))
