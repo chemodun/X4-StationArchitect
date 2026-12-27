@@ -23,7 +23,7 @@ Tell the build menu what your station should produce or build: this extension wo
 [*] Works only inside the open build menu of a station you own, with your own blueprints.
 [*] Works on the Windows game and on the native Linux game. On the native Linux build only 9.00 is known. The Windows game running on Linux through Proton or Wine should work as on Windows.
 [*] Verified on the Windows 8.00 and 9.00 builds and on the native Linux 9.00 build of the game. On a build it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and Run stays off; nothing else in the build menu changes.
-[*] The plot is limited to the game's 20 km: a layout that needs more is refused before anything is placed. Piers and dock areas are capped at the room around the station within that limit, so a station whose trade needs more gets fewer.
+[*] The plot is limited to the game's 20 km (the option [b]Largest plot[/b] allows up to 40 km), or to the size it has when it is larger: a layout that needs more is refused before anything is placed. Piers and dock areas are capped at the room around the station within that limit, so a station whose trade needs more gets fewer.
 [*] Extralarge modules are never planned. Vanilla has none among its blueprints; some total conversions add station-sized ones, and the plan takes the smaller modules instead.
 [*] Ship build times assume the station has its build drones; a shipyard without them builds several times slower than planned.
 [*] Docks and storage are sized for a target's whole output, as if all of it sells. A module far above vanilla rates (some modded mining modules make millions of units per hour) can then bring dozens of piers, dock areas and storage modules when its ware is a target, an existing station's starting target included; the docks stop at the room around the station. Pick a smaller kind of module in the ware list where it offers one, or lower the [b]Docking[/b] sliders and [b]Storage, hours of flow[/b] to the trade you expect.
@@ -124,7 +124,7 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 [size=3][u][i]Run[/i][/u][/size]
 [list=1]
-[*] Press [b]Run[/b]. The run first finds a layout. When a pier or dock area finds no room within the game's 20 km plot limit, the panel says how many and asks whether to [b]Continue[/b] without them; the result line counts the docks left out. Where the plot costs money, it then shows the plot size it needs and the licence price, and places nothing until you press [b]Buy licence[/b]; [b]Cancel[/b] ends the run at either question.
+[*] Press [b]Run[/b]. The run first finds a layout. When a pier or dock area finds no room within the plot limit (20 km, more with the option [b]Largest plot[/b] or on a larger plot), the panel says how many and asks whether to [b]Continue[/b] without them; the result line counts the docks left out. Where the plot costs money, it then shows the plot size it needs and the licence price, and places nothing until you press [b]Buy licence[/b]; [b]Cancel[/b] ends the run at either question.
 [/list]
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_licence.png[/img]
 [list=1]
@@ -163,17 +163,18 @@ The manual route: [b]Add[/b] puts a row in the bill, with the category of the ro
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_bill.png[/img]
 
-[b]Run[/b] places the modules on the station's free connections, nearest to the centre first, docks, piers, build and defence modules on outward connections. Connection modules in the bill are not placed as such: they are the budget of connectors the run may insert when a module finds no free connection.
+[b]Run[/b] places the modules on the station's free connections, nearest to the centre first, docks, piers, build and defence modules on outward connections. A connection module in the bill is not placed as such: it is the connector the run inserts when a module finds no free connection, up to six per module, whatever its count.
 
 [size=3][u][b]Options[/b][/u][/size]
 
-In the game's Extension Options, the Station Architect page has four settings:
+In the game's Extension Options, the Station Architect page has five settings:
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/options_page.png[/img]
 [list]
 [*] [b]Count research resources as station consumption[/b] (off by default): the game reports the resources of a research in progress as an hourly consumption of the station, the whole amount over the research time, so a short research with a large bill reads as millions per hour. Off, a plan leaves them out as the one-time need they are. On, a plan covers them with production modules.
 [*] [b]Station shape[/b]: the base a run builds a new station on. [b]Cube[/b] (the default): a square base, the station as close to a cube as its modules and docks allow. [b]Small plot[/b]: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), and keeps to them up to twelve. [b]Long[/b]: a base twice as long as wide. A standing station keeps its place; in [b]Cube[/b] and [b]Small plot[/b] it grows on its shorter side first.
 [*] [b]Trade through piers[/b] (70 % by default, 50 to 95 %): the share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion.
+[*] [b]Largest plot[/b] (20 km by default, up to 40 km): how far a run may grow the plot along each axis. The plot sliders of the game stop at 20 km, the game itself does not. Above that a station can hold more modules, its plot costs more, and it can reach over what stands around it: the game checks the neighbours only while you place the plot, not when it grows. At 20 km the limit of the game counts, or that of a mod that raises it. A plot that is larger already keeps its size; the game's own plot sliders still end at 20 km, use them only to make it smaller. With more room the shape [b]Long[/b] may turn out longer.
 [*] [b]Debug Level[/b] (None, Debug, Trace) for the game log.
 [/list]
 [size=3][u][b]Videos[/b][/u][/size]
@@ -195,12 +196,13 @@ In the game's Extension Options, the Station Architect page has four settings:
 [/list]
 [size=3][u][b]Changelog[/b][/u][/size]
 
-[size=3][u][i][1.45] - 2026-12-??[/i][/u][/size]
+[size=3][u][i][2.00] - 2026-12-??[/i][/u][/size]
 [list]
 [*] Added
 [list]
 [*] Option "Station shape": [b]Cube[/b] (new default), [b]Small plot[/b] or [b]Long[/b] (the shape until now)
 [*] Option "Trade through piers": the share of the trade planned for piers, the rest goes to dock areas
+[*] Option "Largest plot": a run may grow the plot past the 20 km limit, up to 40 km
 [/list]
 [*] Changed
 [list]
@@ -212,15 +214,22 @@ In the game's Extension Options, the Station Architect page has four settings:
 [*] The search for places for piers and dock areas is faster on stations with connection structures of several races
 [*] The game stutters less while the layout of a large station is calculated
 [*] No saved construction plan can be loaded while a run is on
+[*] A target far past the 20 km plot limit is reported much earlier, before the whole layout is calculated
+[*] The plot limit is read from the game, so a mod that raises it is followed
 [/list]
 [*] Fixed
 [list]
-[*] The panel no longer covers the first saved plans in the open [b]Load Plan[/b] list
+[*] The panel no longer covers the open [b]Load Plan[/b] list, nor the loadout list of a module
 [*] A new station with only a wide pier (approach lanes on three sides), or with no pier at all, could end with nothing placed
 [*] Modules of an upgrade could reach into the station's pier
 [*] A large upgrade with many habitats could grow past the 20 km plot limit and end with nothing placed
 [*] Some upgrades of stations built by hand ended with nothing placed
 [*] On a plot already 20 km long on one side, docks offered for a station near its edge could end with nothing placed
+[*] A station of 20 km with a pier reaching out of its plot could not be extended, nothing was placed
+[*] A station with a plot larger than 20 km could not be extended, nothing was placed
+[*] The plot size pages of the build menu and the map closed with an error on a station with a plot larger than 20 km
+[*] A plot whose sides are not whole kilometres from the station grew by up to a kilometre although nothing reached past it
+[*] The progress bar could fall back while the layout of an upgrade was calculated
 [*] A new station kept a plot up to a kilometre per side larger than it needs
 [/list]
 [/list]
