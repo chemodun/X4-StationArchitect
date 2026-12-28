@@ -67,6 +67,7 @@
       <t id="175">You can try another layout: %s</t>
       <t id="176">This layout needs a plot of %s x %s x %s km, more than usual for these modules</t>
       <t id="177">Larger plot declined, nothing placed</t>
+      <t id="178">This layout needs a connection structure with six arms, and you own no blueprint of one: nothing placed</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Station Architect</t>

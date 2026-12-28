@@ -1685,10 +1685,8 @@ local function newStationRoot(run)
   end
 end
 
--- The connector kit for spurs, then the grid packer, or the plain packer with the first item dropped free at
--- the plot centre.
+-- The connector kit for spurs, then the packer of the layout; a new station's grid without a six-armed connector stops (run.noKit).
 local function finishLayout(run)
-  local menu = sab.menu
   pickKit(run)
   if run.kit then
     sab.Debug("connection kit: %s (%s), %d items without a grid pose", run.kit.cross.macro, run.kitRace or "no race leads", run.kit.cross.misfits)
@@ -1710,12 +1708,7 @@ local function finishLayout(run)
     return
   end
   if not run.kit then
-    local centre = C.GetBuildPlotCenterOffset(menu.container)
-    if run.turns then innerFirst(run.items) end
-    local first = run.items[1]
-    first.pack, first.free, first.pos = nil, true, { x = centre.x, y = centre.y, z = centre.z }
-    sab.Debug("grid off: no cross blueprint")
-    run.phase = "begin"
+    run.packer, run.phase = coroutine.create(function(r) r.noLayout, r.noKit = true, true end), "pack"
     return
   end
   if run.fromEmpty and newStationRoot(run) then sab.Debug("new station: rooted on its first pier %s", run.rootPier.macro) end
@@ -2345,7 +2338,9 @@ end
 -- the names of the layouts the run did not take
 function sab.OtherLayouts(run)
   local names = {}
-  for _, l in ipairs(sab.Layouts(run.fromEmpty, run.layout)) do names[#names + 1] = l.name end
+  for _, l in ipairs(sab.Layouts(run.fromEmpty, run.layout)) do
+    if not run.noKit or l.id == "few" then names[#names + 1] = l.name end
+  end
   return table.concat(names, ", ")
 end
 
@@ -2944,7 +2939,7 @@ end
 
 local function resultText(last)
   if last.declined then return ReadText(PAGE, 143) end
-  if last.noLayout then return ReadText(PAGE, 174) end
+  if last.noLayout then return ReadText(PAGE, last.noKit and 178 or 174) end
   if last.large then return ReadText(PAGE, 177) end
   if last.failedTwice then return string.format(tostring(ReadText(PAGE, 163)), last.failedTwice) end
   if last.tooLarge then return string.format(tostring(ReadText(PAGE, 147)), last.tooLarge, plot.kmText(last.limit)) end

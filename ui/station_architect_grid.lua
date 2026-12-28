@@ -5049,7 +5049,7 @@ function grid.Step(run)
   end
   if coroutine.status(run.packer) == "dead" and run.noLayout then
     run.packer = nil
-    sab.StopLayout("no few connectors layout", { noLayout = true })
+    sab.StopLayout(run.noKit and "no cross blueprint" or "no few connectors layout", { noLayout = true, noKit = run.noKit })
     return
   end
   if coroutine.status(run.packer) == "dead" and run.tooLarge then

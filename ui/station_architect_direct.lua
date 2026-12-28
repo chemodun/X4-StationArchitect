@@ -756,26 +756,28 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   local function save(c)
     c = c + 0.3 * chance() + (over and 1000 + DX * DY * DZ / 1e9 or 0)
     if best and c >= best.cost then return end
-    local depth = {}
-    local function dep(n)
-      local d = depth[n]
-      if not d then
-        d = n.par and dep(n.par) + 1 or 0
-        depth[n] = d
-      end
-      return d
-    end
-    local l = {}
+    -- the bill's order, each module right after what it hangs on
+    local order, l, put = {}, {}, {}
     for i = 1, N do
-      l[i] = node[i]
-      dep(l[i])
+      order[i] = node[i]
     end
-    table.sort(l, function(a, b)
+    table.sort(order, function(a, b)
       if a.turn ~= b.turn then return a.turn < b.turn end
-      if depth[a] ~= depth[b] then return depth[a] < depth[b] end
+      local p, q = a.item and a.item.id or huge, b.item and b.item.id or huge
+      if p ~= q then return p < q end
       return a.i < b.i
     end)
+    local function emit(n)
+      if put[n] then return end
+      put[n] = true
+      if n.par then emit(n.par) end
+      l[#l + 1] = n
+    end
+    for _, n in ipairs(order) do
+      emit(n)
+    end
     best = { cost = c, l = l }
+    if #items == 1 then goal.done = true end
   end
 
   local root
@@ -857,7 +859,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       W = W + 2 + N / 16
       local n = node[ri(N)]
       local k = ri(#n.pose.s)
-      if n.turn <= it.turn and k ~= n.pose.own then
+      if n.turn <= it.turn and k ~= n.pose.own and not (n.pose.m.deck and (n.par or k > 1)) then
         local s = n.pose.s[k]
         local l = posesOf(jointOf(s), it.macro)
         local p = l[ri(#l)]
@@ -1073,6 +1075,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
         LIMIT, goal.since = LIMIT + 1, now
       end
       iter = iter + 1
+      rest()
       if iter % P.rr == 0 then reroot() end
       if LN > P.log or CN > P.cands then
         LOG, LN, CN = {}, 0, 0
