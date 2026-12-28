@@ -711,11 +711,16 @@ local function rateOf(p, fraction, sunlight)
   return math.max(0, p.rate * (1 + fx.work * fraction) * (1 + fx.sunlight * (sunlight - 1)))
 end
 
--- Whether a ware of the plan comes from modules that depend on the sector's sunlight.
+-- Whether the sector's sunlight counts for the plan: a module that depends on it is planned or stands, or the full
+-- production chain would make its ware.
 function planner.UsesSunlight(cat, plan)
+  local t = plan.target
   for _, e in ipairs(cat.production) do
     for _, p in ipairs(e.products) do
-      if p.effects and p.effects.sunlight ~= 0 and (plan.produced[p.ware] or plan.consumed[p.ware]) then return true end
+      if p.effects and p.effects.sunlight ~= 0 then
+        if (plan.counts[e.macro] or 0) > 0 or t.fullCycle and plan.consumed[p.ware] then return true end
+        if planner.ModuleCount(t.station, e.macro) > 0 then return true end
+      end
     end
   end
   return false

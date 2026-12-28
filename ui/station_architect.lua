@@ -28,6 +28,7 @@ ffi.cdef [[
   uint32_t GetAllRaces(RaceInfo* result, uint32_t resultlen);
   int64_t GetEstimatedBuildPrice(UniverseID containerid, const char* macroname);
   uint32_t GetNumAllRaces(void);
+  float GetTextWidth(const char*const text, const char*const fontname, const float fontsize);
   uint32_t GetNumWares(const char* tags, bool research, const char* licenceownerid, const char* exclusiontags);
   uint32_t GetWares(const char** result, uint32_t resultlen, const char* tags, bool research, const char* licenceownerid, const char* exclusiontags);
   size_t GetNumBuildMapConstructionPlan(UniverseID holomapid, bool usestoredplan);
