@@ -2939,7 +2939,7 @@ function sab.AddBillRow()
   local last = sab.bill[#sab.bill]
   local mode = last and last.mode or options[1].id
   sab.bill[#sab.bill + 1] = { mode = mode, macro = (sab.menu.modules[mode] or {})[1], count = 1 }
-  sab.panelDirty = true
+  sab.lastRun, sab.panelDirty = nil, true
 end
 
 function sab.RouteOk()
@@ -2988,7 +2988,7 @@ end
 
 -- a result the player has to act on: another layout, a larger plot, a look at the log
 local function isWarning(last)
-  return last ~= nil and (last.others ~= nil or last.error ~= nil or last.changed ~= nil or last.tooLarge ~= nil or last.noRoom ~= nil or last.failed > 0)
+  return last ~= nil and (last.others ~= nil or last.error ~= nil or last.changed ~= nil or last.tooLarge ~= nil or last.noRoom ~= nil or last.failedTwice ~= nil or last.failed > 0)
 end
 
 local function progressText()
@@ -3659,7 +3659,7 @@ end
 local function targetTabs()
   local function text(id, n) return ReadText(1001, id) .. (n > 0 and " (" .. n .. ")" or "") end
   local tip = ReadText(PAGE, 203)
-  return { { id = "wares", text = text(46, #sab.target.goals), tip = tip }, { id = "ships", text = text(6, #sab.target.bayOrder), tip = tip } }
+  return { { id = "wares", text = text(1600, #sab.target.goals), tip = tip }, { id = "ships", text = text(6, #sab.target.bayOrder), tip = tip } }
 end
 
 -- One line of text over the form.
@@ -3686,7 +3686,7 @@ local function addBillRows(ftable, idle, buttonHeight)
       if id ~= entry.mode then
         entry.mode = id
         entry.macro = (menu.modules[id] or {})[1]
-        sab.panelDirty = true
+        sab.lastRun, sab.panelDirty = nil, true
       end
     end
     row[2]:createDropDown(moduleOptions(entry.mode), { startOption = entry.macro or "", height = buttonHeight, active = idle })
@@ -3695,13 +3695,13 @@ local function addBillRows(ftable, idle, buttonHeight)
     row[3].handlers.onEditBoxDeactivated = function(_, text, textchanged)
       if textchanged then
         entry.count = math.max(1, math.min(99, math.floor(tonumber(text) or 1)))
-        sab.panelDirty = true
+        sab.lastRun, sab.panelDirty = nil, true
       end
     end
     row[4]:createButton({ height = buttonHeight, active = idle, mouseOverText = ReadText(1001, 6702) }):setText("X", { halign = "center" })
     row[4].handlers.onClick = function()
       table.remove(sab.bill, i)
-      sab.panelDirty = true
+      sab.lastRun, sab.panelDirty = nil, true
     end
   end
   return #catOptions > 0
@@ -3844,7 +3844,7 @@ function sab.DisplayPanel()
     button(3, ReadText(1001, 3106), canAdd, sab.AddBillRow)
     button(3, ReadText(1001, 5706), #sab.bill > 0, function()
       sab.bill = {}
-      sab.panelDirty = true
+      sab.lastRun, sab.panelDirty = nil, true
     end)
     button(3, ReadText(PAGE, 103), function() return sab.run == nil and #sab.bill > 0 and sab.RouteOk() end, sab.RunBill, ReadText(PAGE, 205))
     button(3, ReadText(PAGE, 105), sab.CanOptimizePlot(), sab.OptimizePlot, ReadText(PAGE, 201))
@@ -4015,6 +4015,8 @@ function sab.StartPending()
   p.spec.roomShape = R and R.station == p.station and R.result and R.result.shape or nil
   ---@diagnostic disable-next-line: assign-type-mismatch
   sab.expanded, sab.tab = true, p.form
+  -- a run that places nothing leaves the plan as it is, and with it the dialog's targets
+  if sab.target.station == p.station then sab.target.planKey = sab.PlanKey() end
   if sab.planner.Run(p.spec) then sab.panelDirty = true end
 end
 

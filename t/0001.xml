@@ -89,7 +89,7 @@
       <t id="199">The highest value is what the planned trade needs. Lower it to build fewer</t>
       <t id="200">Untick to buy this ware instead of making it</t>
       <t id="201">Fits the plot to the modules in the plan</t>
-      <t id="202">Drops the targets of Wares and Ships and starts again from what the station has</t>
+      <t id="202">Drops the targets of Production and Ships and starts again from what the station has</t>
       <t id="203">Wares and Ships are planned and built together</t>
       <t id="204">Places the modules you list, apart from Wares and Ships</t>
       <t id="205">The plot grows where the modules need it; a licence for it can be bought after the run</t>
@@ -101,7 +101,7 @@
       <t id="211">Stopped, nothing placed</t>
       <t id="212">Module %s of %s</t>
       <t id="213">Build cost: at least %s</t>
-      <t id="214">The build wares of the listed modules at the station's buy prices. Connection modules, equipment and a plot licence come on top</t>
+      <t id="214">The build wares of the listed modules at the station's buy prices, which start at the maximum. Connection modules, equipment and a plot licence come on top</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">No blueprint of a pier</t>

@@ -4,7 +4,7 @@ Tell the build menu what your station should produce or build: this extension wo
 
 ## Features
 
-- **Target planner**: say what the station should make, not which modules: wares on the **Wares** tab, ships to build or resupply per hour on the **Ships** tab; several targets in one plan.
+- **Target planner**: say what the station should make, not which modules: wares on the **Production** tab, ships to build or resupply per hour on the **Ships** tab; several targets in one plan.
 - **Compact layout**: production, storage and habitats packed tight on connection modules; build modules on the sides with clear approach lanes; docks and piers on a row under the block, their lanes clear.
 - **Full production chain and workforce**: optionally every intermediate ware down to raw resources and energy, habitats for the workforce, and its food and medicine.
 - **Buy instead of make**: untick a production module the plan adds for anything but a target; its ware is bought and the rest of the plan follows.
@@ -61,9 +61,9 @@ Or you can do it via the Nexus Mods - [Station Architect](https://www.nexusmods.
 
 ## Usage
 
-Open the build menu of one of your stations. The Station Architect panel sits under the menu's title bar; click its title to open it. It has three tabs: **Wares**, **Ships** and **Module list**. Wares and Ships edit one target, so one plan can make wares and build ships; the options, the special modules and the docking under them are shared, and the number behind a tab's name is its number of targets. What a station has counts its built modules and those already planned in the open menu; opening the panel reads them again when the plan has changed since. While it has not, your unfinished targets stay when you fold the panel to look at the station. **Reset** drops them. A line under the tabs says what is missing before **Place modules** can start, and every setting has a tooltip.
+Open the build menu of one of your stations. The Station Architect panel sits under the menu's title bar; click its title to open it. It has three tabs: **Production**, **Ships** and **Module list**. Production and Ships edit one target, so one plan can make wares and build ships; the options, the special modules and the docking under them are shared, and the number behind a tab's name counts its targets, on **Ships** its build modules with those the station has. What a station has counts its built modules and those already planned in the open menu; opening the panel reads them again when the plan has changed since. While it has not, your unfinished targets stay when you fold the panel to look at the station. **Reset** drops them. A line under the tabs says what is missing before **Place modules** can start, and every setting has a tooltip.
 
-### Wares
+### Production
 
 1. Pick a ware in **Add a target...**; it is added at once. Each target gets a slider for its number of production modules, with the ware's net per hour now and planned; on an existing station a slider starts at what the station already has, and releasing it at that lowest value removes the target. Modules with the same production count as one kind. A ware your blueprints make with several kinds (another race's recipe, a faster modded module) is listed once per kind, as "Ware / Module", and each such target counts only its own kind; with a **Module race** set, the list keeps that race's kinds.
 2. Set the options:
@@ -83,7 +83,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 4. Check the preview, one list under the number of modules to add and their build cost. The cost is what the build wares cost at the station's buy prices, and a minimum: the connection modules come with the layout, and equipment and a plot licence are not in it. The list holds the warnings first, then the modules, the workforce and trade, the wares that are bought or mined, and each ware's net per hour. On an existing station a line under the modules names the shortfalls the plan covers: wares the station makes that run short (under **Full production chain** also the wares it uses) and missing housing.
 5. A production module planned for anything but a target (an intermediate ware, the habitats' food, a shortfall, a ware your ships use) has a box in the planned modules, ticked. Untick it when the station should buy that ware instead: the module is not built, its row stays with the count it would take, and the plan is made again around the bought ware, its storage and docks included. The modules that only fed it go with it. The modules of the targets themselves have no box; their sliders set them.
 
-![The Wares tab: two Hull Part Production modules with the full cycle and the workforce](docs/images/panel_target.png)
+![The Production tab: two Hull Part Production modules with the full production chain and the workforce](docs/images/panel_target.png)
 
 ![The same target with Graphene Production unticked: its row stays, the station buys 320 Graphene per hour, and one habitat less is planned](docs/images/panel_buy.png)
 
@@ -121,7 +121,7 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 ![A run waiting for the plot licence](docs/images/panel_licence.png)
 
-2. The run places the modules one after another, in turns from the bottom up: the station works after its first turn and every turn adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first turn with one pier and one dock area and grows from that pier (with **Few connectors** the few modules they hang on come before them); habitats and the modules that only feed them come after 30 % of the turns, spread evenly over the rest. The panel shows the progress and the turn, and **Stop** halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The list of saved construction plans is off until the run ends. The menu's lists are rebuilt once when the run ends, not after every module.
+2. The run places the modules one after another, in stages from the bottom up: the station works after its first stage and every stage adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first stage with one pier and one dock area and grows from that pier (with **Few connectors** the few modules they hang on come before them); habitats and the modules that only feed them come after 30 % of the stages, spread evenly over the rest. The panel shows the progress and the stage, and **Stop** halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The list of saved construction plans is off until the run ends. The menu's lists are rebuilt once when the run ends, not after every module.
 
 ![A run in progress](docs/images/panel_running.png)
 
@@ -140,7 +140,7 @@ Right-click empty space in a sector on the map and choose **Plan a station here*
 
 ![The map's context menu on empty space](docs/images/map_context_menu.png)
 
-The dialog has the same **Wares** and **Ships** tabs, plus **Module loadout** (the loadout of the new modules). Its **Docking** sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds; **Create new plot** waits while that room is checked, with the bar above it.
+The dialog has the same **Production** and **Ships** tabs, plus **Module loadout** (the loadout of the new modules). Its **Docking** sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds; **Create new plot** waits while that room is checked, with the bar above it.
 
 ![The map dialog for a new station](docs/images/map_dialog.png)
 
@@ -202,7 +202,7 @@ In the game's Extension Options, the Station Architect page has five settings:
   - Warnings, modules and balance are one list with the number of planned modules, warnings first
   - Raw resources are listed as bought or mined, no longer as warnings
   - Every setting and each layout has a short tooltip
-  - New names: **Module list** (was Bill), **Place modules** (Run), **Fit plot** (Optimize plot), **Module race** (Modules race), **Full production chain** (Full cycle)
+  - New names: **Production** (was Wares), **Module list** (Bill), **Place modules** (Run), **Fit plot** (Optimize plot), **Module race** (Modules race), **Full production chain** (Full cycle)
   - Folding the panel keeps unfinished targets
   - "Keep storage hours for later stations" is now the option **Storage hours**
 - Fixed

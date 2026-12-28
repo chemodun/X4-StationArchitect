@@ -1235,7 +1235,14 @@ function planner.Plan(target)
     consumed = {}, workforce = 0, workforceCapacity = 0, workforceFraction = 0, storage = {}, flow = { import = 0, export = 0 },
     shipRates = {}, shipHours = {}, ships = {}, resupplies = {}, shipBays = {}, adds = false }
   local counts = plan.counts
-  local function warn(id, ...) plan.warnings[#plan.warnings + 1] = string.format(tostring(ReadText(PAGE, id)), ...) end
+  local warned = {}
+  local function warn(id, ...)
+    local text = string.format(tostring(ReadText(PAGE, id)), ...)
+    if not warned[text] then
+      warned[text] = true
+      plan.warnings[#plan.warnings + 1] = text
+    end
+  end
   if not (ExtraUI and ExtraUI.Available()) then
     warn(222)
   end
