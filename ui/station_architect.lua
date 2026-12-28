@@ -3469,6 +3469,7 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
     local function m3(n) return ConvertIntegerString(math.floor(n), true, 0, true) end
     line(string.format(tostring(ReadText(PAGE, 124)), plan.workforce, plan.workforceCapacity, math.floor(plan.workforceFraction * 100 + 0.5),
       m3(plan.flow.import), m3(plan.flow.export)))
+    if sab.planner.UsesSunlight(cat, plan) then line(ReadText(1001, 2412) .. ": " .. math.floor(plan.sunlight * 100 + 0.5) .. "%") end
   end
   local wares = {}
   -- processed wares (raw scrap) come by tug, never by trade
