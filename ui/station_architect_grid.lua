@@ -3380,6 +3380,7 @@ do
   -- Closes a finished layout up and saves it connectors.
   ---@async
   function tighten(g, run)
+    if not g.root and #g.modules + #g.docks == 0 then return end
     local R, M, tried, before = g.R, measure(g, run), {}, unitsOf(g)
     if not M.fixed then return end
     -- the cells a layout may take without a kilometre more: the whole base, up to the top the plot has room for
@@ -4137,6 +4138,8 @@ local function beside(g, D, run)
       L = L and union(L, b) or b
     end
   end
+  -- nothing found a place
+  if not L then return nil, units end
   ---@async
   local function clear(o)
     local tests = math.ceil((#bodies * (#zones + 1) + #D.zones) / 6)
@@ -4788,7 +4791,7 @@ local function pack(run, again)
     return kmOf(hi - F.min[2] + 10)
   end
   -- whether the layout under way is out of the running: an item left out where the best has none or another lattice or a detached grid
-  -- would take over (run.whole: neither is there), or a plot that counts for more than the best's with its connectors
+  -- would take over, or a plot that counts for more than the best's with its connectors
   local function beaten(g)
     local km = P.compact and heightOf(g) or 0
     if km > sab.plotLimit[2] then
@@ -4796,7 +4799,7 @@ local function pack(run, again)
       return true
     end
     local b = best()
-    if b and #g.failed > 0 and S and S.loose and not run.whole then return true end
+    if b and #g.failed > 0 and S and S.loose then return true end
     if not b or b.left > 0 then return false end
     if #g.failed > 0 then return true end
     g.origin = g.origin or { 0, 0, 0 }
@@ -4941,18 +4944,12 @@ local function pack(run, again)
   end
   if lost > 0 and again then return false end
   if lost > 0 then
-    local shape = run.roomShape
     run.roomShape = nil
-    if P.compact and S.loose and not run.whole and grid.Seed(run, true, S) and pack(run, true) then return true end
+    if P.compact and S.loose and grid.Seed(run, true, S) and pack(run, true) then return true end
     sab.Debug("grid: %d modules find no place on the station's free connections, a detached grid instead", lost)
     run.seed = nil
-    if sab.DetachedRoot(run) then return pack(run) end
-    run.seed, run.roomShape = S, shape
-    if P.compact and S.loose and not run.whole then
-      -- neither: every pack to its end, for the one that leaves the fewest out
-      run.whole = true
-      return pack(run)
-    end
+    sab.DetachedRoot(run)
+    return pack(run)
   end
   if not cands[1] then
     run.tooLarge = high
@@ -4965,8 +4962,12 @@ local function pack(run, again)
   grid.lastDocks = D
   for _, M in ipairs(g.modules) do M.item.gridRec = M end
   for _, M in ipairs(g.docks) do M.item.gridRec = M end
-  if run.detached and not detach(g, D, run) then error("no side of the station keeps the layout clear within the plot cap", 0) end
   local box = layoutBox(D)
+  -- no box: every item is left to the packer
+  if box and run.detached then
+    if not detach(g, D, run) then error("no side of the station keeps the layout clear within the plot cap", 0) end
+    box = layoutBox(D)
+  end
   -- per axis, the shift that fits the layout into the plot's faces, else onto whole km faces, when that saves plot km
   if box and not S and not run.detached then
     local shift = sab.PlotShift(box)

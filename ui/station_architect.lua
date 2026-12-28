@@ -1577,51 +1577,16 @@ local function approaches(macro)
   return n
 end
 
--- The root of a detached grid: the bill's pier with the fewest approach directions, else one owned pier more (the plan's race,
--- the fewest approach directions, a short one beside a station on short piers, the most docks up to a big pier).
-local function rootPier(run)
-  local best
-  for _, it in ipairs(run.items) do
-    if IsMacroClass(it.macro, "pier") and (not best or approaches(it.macro) < approaches(best.macro)) then best = it end
-  end
-  if best then return best end
-  local race = run.kitRace
-  local function isShort(m) return IsMacroClass(m, "pier") and sab.planner.IsShort(m, approaches(m)) end
-  local short = false
-  for _, m in pairs(sab.grid.Shape() ~= "long" and run.macros or {}) do short = short or isShort(m) end
-  local pick, pickKey
-  for _, m in ipairs(owned("moduletypes_dock")) do
-    if IsMacroClass(m, "pier") then
-      local bays = #(ExtraUI.GetMacroDataEx(m, "dockingbays") or {})
-      local k = { (race ~= nil and raceOf(m) == race) and 0 or 1, approaches(m), short and not isShort(m) and 1 or 0, bays <= sab.planner.bigPier and -bays or bays }
-      local better = not pickKey
-      for i = 1, pickKey and #k or 0 do
-        if k[i] ~= pickKey[i] then
-          better = k[i] < pickKey[i]
-          break
-        end
-      end
-      if better then pick, pickKey = m, k end
-    end
-  end
-  if not pick then return nil end
-  sab.macroConns[pick] = sab.macroConns[pick] or sab.Connections(pick)
-  local size = sab.sizes[pick]
-  local it = { macro = pick, pack = true, outer = outerClass(pick), column = columnClass(pick), turn = run.items[1] and run.items[1].turn,
-    group = groupOf(pick), volume = size and size.maxX * size.maxY * size.maxZ or 0, extra = true }
-  run.items[#run.items + 1] = it
-  sab.Debug("detached grid: no pier in the bill, one %s more as the root", pick)
-  return it
-end
-
--- The upgrade packed as a grid of its own beside the station, rooted on a free pier; false without one.
+-- The upgrade packed as a grid of its own beside the station, rooted on the bill's pier with the fewest approach directions,
+-- without a pier on a free cross.
 function sab.DetachedRoot(run)
-  local pier = rootPier(run)
-  if not pier then return false end
-  pier.rootPier = true
+  local pier
+  for _, it in ipairs(run.items) do
+    if IsMacroClass(it.macro, "pier") and (not pier or approaches(it.macro) < approaches(pier.macro)) then pier = it end
+  end
+  if pier then pier.rootPier = true end
   run.rootPier, run.detached = pier, true
-  sab.Debug("a detached grid rooted on %s", pier.macro)
-  return true
+  sab.Debug("a detached grid rooted on %s", pier and pier.macro or "a free cross")
 end
 
 -- The greedy route keeps the turns but places a turn's outer modules after its inner ones, so an early pier's
@@ -1681,11 +1646,12 @@ local function pickKit(run)
 end
 
 -- An upgrade's grid: its lattice (the leading kit, the kits it stands on, its free connections; not on a stacked
--- station), else a grid of its own beside it rooted on a free pier; false with neither.
+-- station), else a grid of its own beside it; false without a kit.
 local function upgradeGrid(run)
   if not run.kit then return false end
   if sab.grid.Seed(run) or reseed(run) or (not run.stacked and sab.grid.Seed(run, true)) then return true end
-  return sab.DetachedRoot(run)
+  sab.DetachedRoot(run)
+  return true
 end
 
 -- A new station grows from its first pier: placed first, the root cross on it.
