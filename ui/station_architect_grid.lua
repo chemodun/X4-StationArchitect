@@ -1782,7 +1782,7 @@ end
 
 -- Whether box b, moved by o, touches a box of list as hit has it, near: as nearZone has it, and the tests made. The box touched the last
 -- time (list.last) comes first: a place beside one refused mostly meets the same.
-local function movedTouches(b, o, list, near)
+local function movedTouches(b, o, list, near, own)
   local n = #list
   if n == 0 then return false, 0 end
   local m = near and ZONE_MARGIN or 0
@@ -1793,7 +1793,8 @@ local function movedTouches(b, o, list, near)
   for k = last and last <= n and 0 or 1, n do
     local at = k > 0 and k or last
     local lo, hi = list[at].min, list[at].max
-    if not (x0 >= hi[1] + m or x1 <= lo[1] - m or y0 >= hi[2] + m or y1 <= lo[2] - m or z0 >= hi[3] + m or z1 <= lo[3] - m) then
+    if not (x0 >= hi[1] + m or x1 <= lo[1] - m or y0 >= hi[2] + m or y1 <= lo[2] - m or z0 >= hi[3] + m or z1 <= lo[3] - m)
+        and not (own and math.abs(lo[1] - own.min[1]) < 1 and math.abs(lo[2] - own.min[2]) < 1 and math.abs(lo[3] - own.min[3]) < 1) then
       list.last = at
       return true, k + 1
     end
@@ -2165,7 +2166,8 @@ local function dockFits(g, fi, n, m, pose, E)
   end
   local found, k = movedTouches(b, o, D.bodies)
   local tests, why = k, "the body at a body"
-  if not found then found, k = movedTouches(b, o, D.boxes) tests = tests + k why = "the body at a cross" end
+  local own = pose.wrap and shifted(D.crossBox, o)
+  if not found then found, k = movedTouches(b, o, D.boxes, nil, own) tests = tests + k why = "the body at a cross" end
   if not found then found, k = movedTouches(b, o, D.zones, true) tests = tests + k why = "the body in a zone" end
   if not found and g.zones then found, k = movedTouches(b, o, g.zones, true) tests = tests + k end
   for _, z in ipairs(pose.zones) do
@@ -2185,7 +2187,7 @@ local function dockFits(g, fi, n, m, pose, E)
   end
   local boxes = {}
   for i, p in ipairs(path or NONE) do boxes[i] = shifted(D.crossBox, { p[1] * u[1], p[2] * u[2], p[3] * u[3] }) end
-  if movedTouches(b, o, boxes) then return refuse(g, "the body at a cross") end
+  if movedTouches(b, o, boxes, nil, own) then return refuse(g, "the body at a cross") end
   local body, zones = shifted(b, o), {}
   for i, z in ipairs(pose.zones) do
     if movedTouches(z, o, boxes, true) then return refuse(g, "a zone at a cross") end
@@ -2346,6 +2348,8 @@ local function dockPlace(g, it, own)
   local list = D.poses[macro]
   if not list then
     list = poses(g, macro, nil, nil, true)
+    -- a dock whose body reaches back over its own cross in every pose
+    if #list == 0 then list = poses(g, macro, nil, true, true) end
     for i, pose in ipairs(list) do pose.no = i end
     D.poses[macro] = list
   end

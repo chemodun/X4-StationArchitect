@@ -208,6 +208,7 @@ In the game's Extension Options, the Station Architect page has five settings:
 - Fixed
   - The list of planned modules was missing on small screens
   - With several targets the panel could reach past the bottom of the screen, its buttons with it
+  - Ship bays for S and M ships whose body reaches back over their own connector were left out of a Cube (SW Interworlds)
 
 ### [2.00] - 2026-12-28
 
