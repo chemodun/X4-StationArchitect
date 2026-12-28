@@ -3015,9 +3015,10 @@ end
 -- why Run is off on a form: nothing chosen yet, or nothing above what the station has; nil when the plan adds something
 local function idleHint(form, plan, choices)
   if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or nil end
-  if plan == nil or plan.adds then return nil end
+  if plan == nil then return nil end
   local t = sab.target
   if form == "ships" and #choices.bays == 0 and #t.bayOrder == 0 then return ReadText(PAGE, 232) end
+  if plan.adds then return nil end
   if #t.goals == 0 and #t.bayOrder == 0 and #t.special == 0 then return ReadText(PAGE, form == "ships" and 186 or 185) end
   return ReadText(PAGE, 188)
 end
@@ -3168,8 +3169,9 @@ local function saveTopRows(key)
 end
 
 -- The goal's slider text: the ware, with its group's module when the editor lists the ware per group, and its net
--- now and planned (a shortfall the plan fills counts as filled).
-local function goalText(g, ok, plan, ctx, cat, race)
+-- now and planned (a shortfall the plan fills counts as filled); the name is cut where all of it takes more than room
+-- pixels, true then with the whole text.
+local function goalText(g, ok, plan, ctx, cat, race, room)
   local current = currentOf(ctx, g.ware)
   local lack = ok and ((plan.lacks or {}).wares or {})[g.ware] or 0
   local planned = ok and current.net + (plan.produced[g.ware] or 0) - (plan.consumed[g.ware] or 0) + lack or current.net
@@ -3186,8 +3188,11 @@ local function goalText(g, ok, plan, ctx, cat, race)
       if e then name = name .. " / " .. e.name end
     end
   end
-  return name .. ": " .. string.format(tostring(ReadText(PAGE, 140)), string.format("%+d", math.floor(current.net + 0.5)),
+  local values = ": " .. string.format(tostring(ReadText(PAGE, 140)), string.format("%+d", math.floor(current.net + 0.5)),
     string.format("%+d", math.floor(planned + 0.5)))
+  local font, size = Helper.standardFont, Helper.scaleFont(Helper.standardFont, Helper.standardFontSize)
+  local short = TruncateText(tostring(name), font, size, math.max(1, room - C.GetTextWidth(values, font, size)))
+  return short .. values, short ~= name and name .. values or nil
 end
 
 -- The special resource modules in the settings table: one row to add a kind, then per kind a slider from the station's count up to
@@ -3471,10 +3476,12 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
     if math.abs((plan.produced[w] or 0) - plan.consumed[w]) >= 1 and not sab.planner.Ware(w).processed then wares[#wares + 1] = w end
   end
   table.sort(wares, function(a, b) return sab.planner.Ware(a).name < sab.planner.Ware(b).name end)
-  -- all the station uses more of than it makes, unticked and unplanned producers' wares too
+  -- all the station then uses more of than it makes, its own balance now included
   local bought = {}
   for _, w in ipairs(wares) do
-    if (plan.produced[w] or 0) < plan.consumed[w] and not isUnknown[w] then bought[#bought + 1] = sab.planner.Ware(w).name end
+    local net = (plan.produced[w] or 0) - plan.consumed[w]
+    if ctx.station then net = net + sab.planner.Current(ctx.station, w).net + (plan.lacks and plan.lacks.wares[w] or 0) end
+    if net <= -1 and not isUnknown[w] then bought[#bought + 1] = sab.planner.Ware(w).name end
   end
   if #bought > 0 then line(string.format(tostring(ReadText(PAGE, 206)), table.concat(bought, ", "))) end
   for _, w in ipairs(wares) do
@@ -3557,9 +3564,14 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
       local top = low + MAX_ADD_MODULES
       g.modules = math.max(low, math.min(top, g.modules or 1))
       row = gtable:addRow(true, {})
-      row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = low, minSelect = low, max = top,
-        start = g.modules, step = 1, hideMaxValue = true, readOnly = not idle, mouseOverText = ReadText(PAGE, 144) })
-          :setText(goalText(g, ok, plan, ctx, cat, race))
+      local cell = row[1]:setColSpan(4)
+      -- the arrows of a slider take some three row heights, its number stands at the right
+      local room = cell:getWidth() - 3 * Helper.scaleY(buttonHeight)
+          - C.GetTextWidth("  " .. top, Helper.standardFont, Helper.scaleFont(Helper.standardFont, Helper.standardFontSize))
+      local line, whole = goalText(g, ok, plan, ctx, cat, race, room)
+      local tip = tostring(ReadText(PAGE, 144))
+      cell:createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = low, minSelect = low, max = top,
+        start = g.modules, step = 1, hideMaxValue = true, readOnly = not idle, mouseOverText = whole and whole .. "\n" .. tip or tip }):setText(line)
       heldSlider(row[1])
       row[1].handlers.onSliderCellChanged = function(_, value) g.modules = value end
       row[1].handlers.onSliderCellConfirm = function()
