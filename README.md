@@ -129,7 +129,7 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 3. If the game's editor still refuses a module after a few retries, the run removes every module it placed and starts the placement over, once. A second refusal removes everything again.
 
-   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. **Cube**, **Small plot** and **Long** need a connection structure with six arms among your blueprints; **Few connectors** does not.
+   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. **Cube**, **Small plot** and **Long** need a connection structure with six arms among your blueprints; **Few connectors** does not. An upgrade without one goes on at the free connections of the station.
 4. When the run ends the panel folds to its result and says what is left to do: check the plan, change what you like by hand, and press **Confirm module changes** as usual. After a **Stop** the modules placed so far stay in the plan. **Fit plot** fits the plot to the planned modules, so a plot the run grew is not paid larger than needed. **Reset** starts the target over from what the station has. While a plot's licence is still due (a new plot before its run, or after a **Module list** run, which grows the plot without asking), the panel shows it as an additional licence fee, on top of what was paid, with its own **Buy licence**.
 
 ![A finished run: 192 modules placed, 0 failed, the plan waiting for Confirm module changes](docs/images/build_menu_done.png)

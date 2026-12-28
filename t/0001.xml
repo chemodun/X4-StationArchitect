@@ -116,6 +116,7 @@
       <t id="229">%s is made by special modules only: bought</t>
       <t id="230">%s makes %s times what the station uses and will mostly idle</t>
       <t id="231">No blueprint of a storage: %s</t>
+      <t id="232">No blueprint of a fabrication or maintenance bay</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Planning</t>

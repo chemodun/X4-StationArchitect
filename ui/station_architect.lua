@@ -2961,16 +2961,19 @@ local function withOthers(text, others)
   return text .. ". " .. string.format(tostring(ReadText(PAGE, 175)), others)
 end
 
--- A run's result with what is left to do; a confirmed or cancelled plan needs nothing more.
+-- What to do with a run's modules; a confirmed or cancelled plan needs nothing more.
+local function nextSteps(last)
+  if last.placed == 0 or not sab.menu.haschanges then return "" end
+  local text = ". " .. string.format(tostring(ReadText(PAGE, 181)), tostring(ReadText(1001, 7919)))
+  if last.stopped then text = text .. ". " .. string.format(tostring(ReadText(PAGE, 183)), tostring(ReadText(1001, 7918))) end
+  return text
+end
+
 local function placedText(last)
   local line = string.format(tostring(ReadText(PAGE, last.stopped and 182 or 179)), last.placed)
   if last.failed > 0 then line = line .. ", " .. string.format(tostring(ReadText(PAGE, 180)), last.failed) end
   if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
-  if last.placed > 0 and sab.menu.haschanges then
-    line = line .. ". " .. string.format(tostring(ReadText(PAGE, 181)), tostring(ReadText(1001, 7919)))
-    if last.stopped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 183)), tostring(ReadText(1001, 7918))) end
-  end
-  return line
+  return line .. nextSteps(last)
 end
 
 local function resultText(last)
@@ -2983,7 +2986,7 @@ local function resultText(last)
   if not (last.error or last.changed) then return last.stopped and last.placed == 0 and ReadText(PAGE, 211) or placedText(last) end
   local line = string.format(tostring(ReadText(PAGE, last.error and 167 or 154)), last.placed, last.failed)
   if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
-  return line
+  return line .. nextSteps(last)
 end
 
 -- a result the player has to act on: another layout, a larger plot, a look at the log
@@ -2991,11 +2994,16 @@ local function isWarning(last)
   return last ~= nil and (last.others ~= nil or last.error ~= nil or last.changed ~= nil or last.tooLarge ~= nil or last.noRoom ~= nil or last.failedTwice ~= nil or last.failed > 0)
 end
 
+-- a run's placed modules and all it has to place, what the station had before left out
+local function placedOf(run)
+  return run.placed, run.placed + run.failed + math.max(0, #run.items - run.next + 1)
+end
+
 local function progressText()
   local run = sab.run
   if run then
     if run.phase == "pack" then return ReadText(PAGE, 189) end
-    local text = string.format(tostring(ReadText(PAGE, run.gridRoute and 190 or 191)), run.n, run.n + math.max(0, #run.items - run.next + 1))
+    local text = string.format(tostring(ReadText(PAGE, run.gridRoute and 190 or 191)), placedOf(run))
     return run.failed > 0 and text .. ", " .. string.format(tostring(ReadText(PAGE, 180)), run.failed) or text
   end
   if not sab.Editor() then return ReadText(PAGE, 108) end
@@ -3005,10 +3013,11 @@ local function progressText()
 end
 
 -- why Run is off on a form: nothing chosen yet, or nothing above what the station has; nil when the plan adds something
-local function idleHint(form, plan)
+local function idleHint(form, plan, choices)
   if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or nil end
   if plan == nil or plan.adds then return nil end
   local t = sab.target
+  if form == "ships" and #choices.bays == 0 and #t.bayOrder == 0 then return ReadText(PAGE, 232) end
   if #t.goals == 0 and #t.bayOrder == 0 and #t.special == 0 then return ReadText(PAGE, form == "ships" and 186 or 185) end
   return ReadText(PAGE, 188)
 end
@@ -3043,7 +3052,7 @@ local function progressDetail()
   return text
 end
 
--- the bar: packed modules over every layout, docks with a place found, then plan entries of the planned total
+-- the bar: packed modules over every layout, docks with a place found, then the placed modules
 local function progressValues()
   local run = sab.run
   if not run then return 0, 1 end
@@ -3057,7 +3066,8 @@ local function progressValues()
     p.share = math.max(p.share or 0, ((p.pack - 1) * p.modules + p.module) / total)
     return p.share * total, total
   end
-  return run.n, math.max(1, run.n + math.max(0, #run.items - run.next + 1))
+  local placed, total = placedOf(run)
+  return placed, math.max(1, total)
 end
 
 local function progressDone()
@@ -3419,12 +3429,10 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
   end
 
   for _, warning in ipairs(plan.warnings) do line(warning, Color["text_warning"]) end
-  local mined, unknown = {}, {}
+  local unknown, isUnknown = {}, {}
   for _, w in ipairs(plan.imports) do
-    local list = isMinable(w) and mined or unknown
-    list[#list + 1] = sab.planner.Ware(w).name
+    if not isMinable(w) then unknown[#unknown + 1], isUnknown[w] = sab.planner.Ware(w).name, true end
   end
-  table.sort(mined)
   table.sort(unknown)
   if #unknown > 0 then line(string.format(tostring(ReadText(PAGE, 207)), table.concat(unknown, ", ")), Color["text_warning"]) end
   -- a producer of a non-goal ware can be unchecked: its ware is bought, its row stays with the count it would take
@@ -3457,13 +3465,18 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
     line(string.format(tostring(ReadText(PAGE, 124)), plan.workforce, plan.workforceCapacity, math.floor(plan.workforceFraction * 100 + 0.5),
       m3(plan.flow.import), m3(plan.flow.export)))
   end
-  if #mined > 0 then line(string.format(tostring(ReadText(PAGE, 206)), table.concat(mined, ", "))) end
   local wares = {}
   -- processed wares (raw scrap) come by tug, never by trade
   for w in pairs(plan.consumed) do
     if math.abs((plan.produced[w] or 0) - plan.consumed[w]) >= 1 and not sab.planner.Ware(w).processed then wares[#wares + 1] = w end
   end
   table.sort(wares, function(a, b) return sab.planner.Ware(a).name < sab.planner.Ware(b).name end)
+  -- all the station uses more of than it makes, unticked and unplanned producers' wares too
+  local bought = {}
+  for _, w in ipairs(wares) do
+    if (plan.produced[w] or 0) < plan.consumed[w] and not isUnknown[w] then bought[#bought + 1] = sab.planner.Ware(w).name end
+  end
+  if #bought > 0 then line(string.format(tostring(ReadText(PAGE, 206)), table.concat(bought, ", "))) end
   for _, w in ipairs(wares) do
     row = ptable:addRow(true, {})
     row[1]:setColSpan(2):createText(sab.planner.Ware(w).name, {})
@@ -3773,6 +3786,11 @@ function sab.DisplayPanel()
   local ctx = target and sab.PanelContext()
   local form = idle and ctx and prepareTarget(ctx, "panel")
   if idle and sab.planner then
+    -- the tabs' counts, also before their first look at this station
+    if not target then
+      local here = sab.PanelContext()
+      stationBays(formTarget(here), sab.planner.Catalogue(here.set), here)
+    end
     local tabs = targetTabs()
     table.insert(tabs, { id = "bill", text = ReadText(PAGE, 110), tip = ReadText(PAGE, 204) })
     contentY = tabRow(frame, 2, contentY, buttonHeight, tabs, sab.tab, function(id)
@@ -3798,7 +3816,7 @@ function sab.DisplayPanel()
   elseif progressText() ~= "" then
     contentY = messageRow(frame, 3, contentY, buttonHeight, progressText, resultColor)
   else
-    local hint = idleHint(sab.tab, form and form.ok and form.plan or nil)
+    local hint = idleHint(sab.tab, form and form.ok and form.plan or nil, form and form.choices)
     if hint then contentY = messageRow(frame, 3, contentY, buttonHeight, hint) end
   end
 
@@ -3842,7 +3860,7 @@ function sab.DisplayPanel()
     -- nothing to add: every goal is at what the station has
     local adds = plan ~= nil and plan.adds
     button(4, ReadText(PAGE, 103), function() return adds and sab.run == nil and not sab.RoomChecking() and sab.RouteOk() end, sab.RunTarget,
-      not adds and plan and idleHint(sab.tab, plan) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
+      not adds and plan and idleHint(sab.tab, plan, form.choices) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
     button(4, ReadText(PAGE, 105), sab.CanOptimizePlot(), sab.OptimizePlot, ReadText(PAGE, 201))
     button(4, ReadText(1001, 3318), true, sab.ResetTarget, ReadText(PAGE, 202))
   else
@@ -3916,7 +3934,7 @@ function sab.DisplayDialog()
       d.form = id
       dirty()
     end)
-  local hint = form.ok and idleHint(d.form, form.plan)
+  local hint = form.ok and idleHint(d.form, form.plan, form.choices)
   if hint then formY = messageRow(frame, 3, formY, buttonHeight, hint) end
   -- the room bar and the buttons
   local bottom = Helper.viewHeight - y - Helper.frameBorder - 2 * (Helper.scaleY(buttonHeight) + Helper.borderSize)
@@ -4299,6 +4317,8 @@ local function hookMenu()
   -- shrunk first: vanilla's cancel rebuilds the map, which draws the plot as it is then
   menu.buttonCancelConfirm = function(...)
     plot.shrinkGrowth("plan cancelled")
+    -- its modules leave the plan
+    sab.lastRun = nil
     buttonCancelConfirm(...)
     plot.stale = nil
   end
