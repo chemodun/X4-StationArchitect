@@ -160,7 +160,7 @@ In the game's Extension Options, the Station Architect page has five settings:
 ![The Station Architect page in the Extension Options](docs/images/options_page.png)
 
 - **Count research resources as station consumption** (off by default): the game reports the resources of a research in progress as an hourly consumption of the station, the whole amount over the research time, so a short research with a large bill reads as millions per hour. Off, a plan leaves them out as the one-time need they are. On, a plan covers them with production modules.
-- **Station shape**: the base a run builds a new station on. **Cube** (the default): a square base, the station as close to a cube as its modules and docks allow. **Small plot**: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve. **Long**: a base twice as long as wide. A standing station keeps its place; in **Cube** and **Small plot** it grows on its shorter side first.
+- **Station shape**: the base a run builds a new station on. **Cube** (the default): a square base, the station as close to a cube as its modules and docks allow. **Small plot**: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve. **Long**: a base twice as long as wide. **Few connectors**: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them on a plot of about the same size, but the calculation takes longer and few connections stay free for a later upgrade. A bill that finds no such layout is built as a **Cube**, and so is every upgrade. A standing station keeps its place; in **Cube** and **Small plot** it grows on its shorter side first.
 - **Trade through piers** (70 % by default, 50 to 95 %): the share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion.
 - **Largest plot** (20 km by default, up to 40 km): how far a run may grow the plot along each axis. The plot sliders of the game stop at 20 km, the game itself does not. Above that a station can hold more modules, its plot costs more, and it can reach over what stands around it: the game checks the neighbours only while you place the plot, not when it grows. At 20 km the limit of the game counts, or that of a mod that raises it. A plot that is larger already keeps its size; the game's own plot sliders still end at 20 km, use them only to make it smaller. With more room the shape **Long** may turn out longer.
 - **Debug Level** (None, Debug, Trace) for the game log.
@@ -181,6 +181,11 @@ In the game's Extension Options, the Station Architect page has five settings:
 - [SirNukes](https://next.nexusmods.com/profile/sirnukes?gameId=2659) for the Mod Support APIs that power the UI hooks.
 
 ## Changelog
+
+### [Unreleased]
+
+- Added
+  - Option "Station shape": **Few connectors**, modules snap directly onto each other
 
 ### [2.00] - 2026-12-28
 

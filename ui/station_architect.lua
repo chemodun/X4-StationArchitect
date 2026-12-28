@@ -111,7 +111,7 @@ function sab.ReadConfig()
   sab.largestPlot = math.max(20, math.min(40, tonumber(sab.cfg.largestPlot) or 20))
   -- the base the grid packs a station on (grid.Shape)
   local shape = sab.cfg.stationShape
-  sab.stationShape = (shape == "box" or shape == "long") and shape or "cube"
+  sab.stationShape = (shape == "box" or shape == "long" or shape == "few") and shape or "cube"
   sab.panelDirty = true
 end
 
@@ -1388,6 +1388,8 @@ local function owned(lib)
   return sab.menu.modules and sab.menu.modules[lib] or {}
 end
 
+sab.OwnedModules = owned
+
 -- The owned connection modules as a kit: the cross only first, then the fewest grid items without a pose on it
 -- (items: the grid route), then one of race (nil: none), then the smallest cell (the denser pack), the most arms,
 -- the name; every strut length.
@@ -1457,7 +1459,7 @@ end
 
 -- for the grid layout (station_architect_grid.lua)
 sab.geo = { rotate = rotate, unit = unit, mulRows = mulRows, worldBox = worldBox, zoneBoxes = zoneBoxes, armOf = armOf, strutFor = strutFor,
-  column = columnClass, zoneMargin = ZONE_MARGIN }
+  column = columnClass, zoneMargin = ZONE_MARGIN, raceOf = raceOf, owned = function(lib) return sab.OwnedModules(lib) end }
 
 -- The shortest combination of at most four struts spanning need or more: lengths, longest first.
 local function spanWith(lengths, need)
@@ -1677,6 +1679,10 @@ local function finishLayout(run)
     run.phase = "begin"
     return
   end
+  if sab.direct.Wanted(run) then
+    sab.direct.Start(run)
+    return
+  end
   -- modules left without a place on an upgrade's free connections (grid pack) also take a grid of their own
   if not run.fromEmpty and not upgradeGrid(run) then
     sab.Debug("grid: the upgrade packs without the grid")
@@ -1697,6 +1703,8 @@ local function finishLayout(run)
   if run.fromEmpty and newStationRoot(run) then sab.Debug("new station: rooted on its first pier %s", run.rootPier.macro) end
   sab.grid.Start(run)
 end
+
+sab.FinishLayout = finishLayout
 
 -- One sorted list per item: every free connection x every module connection x four rolls; an outer or reach
 -- item takes outward connections only. Bonuses order the list: a reach connector continues straight from the
@@ -2128,7 +2136,7 @@ function sab.StartRun(items, connector, turns, gridRoute, opts)
   if box then plot.shrinkGrowth("a new run", box) end
   local run = { items = items, next = 1, phase = "begin", placed = 0, failed = 0, connector = connector, turns = turns,
     stopOnFail = opts and opts.stopOnFail, packOnly = opts and opts.packOnly, moduleRace = opts and opts.moduleRace,
-    subdivide = opts and opts.subdivide, roomShape = opts and opts.roomShape, started = getElapsedTime(), frames = 0, searchFrames = 0, searches = 0 }
+    subdivide = opts and opts.subdivide, plainLayout = opts and opts.plainLayout, roomShape = opts and opts.roomShape, started = getElapsedTime(), frames = 0, searchFrames = 0, searches = 0 }
   readPlanState(run, editor)
   if engineLost then return false end
   local cs = connector and sab.sizes[connector.macro]
@@ -2343,19 +2351,18 @@ local function restartPlacement(run)
   return true
 end
 
--- A layout packed on the finer cell that the editor refuses: the run's entries out, the same bill packed again
--- on the 400 m cell.
-local function fallBackToCoarse(run, item)
+-- A layout the editor refuses: the run's entries out, the same bill packed again with the option key set.
+local function packAgain(run, item, key, value, why)
   local rb, expanded = run.restartBill, sab.expanded
   removePlaced(run)
   run.placed = 0
-  sab.StopRun("the layout is packed again on the 400 m cell")
+  sab.StopRun(why)
   -- the second pass shows its progress as the first did
   local result = sab.lastRun
   sab.expanded, sab.lastRun = expanded, nil
   local opts = {}
   for k, v in pairs(rb.opts or {}) do opts[k] = v end
-  opts.subdivide = 1
+  opts[key] = value
   if not sab.StartBill(rb.bill, opts) then
     sab.expanded, sab.lastRun = false, result
     result.failedTwice = GetMacroData(item.macro, "name")
@@ -2446,7 +2453,7 @@ function sab.Tick(chained)
     if (run.packR or 1) > 1 and run.restartBill then
       sab.Debug("%s: the editor refuses the layout on the %d x finer cell, the %d placed entries come out, the bill is packed again on the 400 m cell",
         item.macro, run.packR, run.placed)
-      fallBackToCoarse(run, item)
+      packAgain(run, item, "subdivide", 1, "the layout is packed again on the 400 m cell")
       return
     end
     -- the editor refuses some valid placements for a while: everything out and once more from the start
@@ -2455,6 +2462,11 @@ function sab.Tick(chained)
       run.restarted = true
       if restartPlacement(run) then return end
       sab.StopRun("the editor is not reachable for the restart", true)
+      return
+    end
+    if run.direct and run.restartBill then
+      sab.Debug("%s: the editor refuses the few connectors layout, the %d placed entries come out, the cube layout instead", item.macro, run.placed)
+      packAgain(run, item, "plainLayout", true, "the cube layout instead of few connectors")
       return
     end
     removePlaced(run)

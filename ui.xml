@@ -9,5 +9,6 @@
     <file name="ui/station_architect.lua" />
     <file name="ui/station_architect_planner.lua" />
     <file name="ui/station_architect_grid.lua" />
+    <file name="ui/station_architect_direct.lua" />
   </environment>
 </addon>

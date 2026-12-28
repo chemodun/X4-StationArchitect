@@ -77,7 +77,11 @@ grid.sandwich = true
 -- "long" = the footprints of grid.footprintRatios. grid.shape: eval override of the player's option
 ---@type string?
 grid.shape = nil
-function grid.Shape() return grid.shape or sab.stationShape or "cube" end
+-- "few" (sab.direct) has no base of its own: the room check and the layout it falls back to take the cube's
+function grid.Shape()
+  local shape = grid.shape or sab.stationShape or "cube"
+  return shape == "few" and "cube" or shape
+end
 grid.baseRatio = { cube = 1, box = 2.5 }
 -- the estimated floors: the claimed cells per floor times the first, the second on top; a block higher than its base is wide
 -- (the root of its area) times grid.baseTall comes last
@@ -5029,6 +5033,8 @@ function grid.Step(run)
     sab.StopRun("grid layout failed", true)
     return
   end
+  -- the few connectors layout gave up: the run goes on with the grid's packer, or without one
+  if not run.packer or run.phase ~= "pack" then return end
   if coroutine.status(run.packer) == "dead" then
     run.packed = getElapsedTime()
     local function stats(list)
