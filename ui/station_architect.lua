@@ -3690,7 +3690,12 @@ local function addBillRows(ftable, idle, buttonHeight)
       end
     end
     row[2]:createDropDown(moduleOptions(entry.mode), { startOption = entry.macro or "", height = buttonHeight, active = idle })
-    row[2].handlers.onDropDownConfirmed = function(_, id) entry.macro = id end
+    row[2].handlers.onDropDownConfirmed = function(_, id)
+      if id ~= entry.macro then
+        entry.macro = id
+        sab.lastRun, sab.panelDirty = nil, true
+      end
+    end
     row[3]:createEditBox({ height = buttonHeight, active = idle }):setText(tostring(entry.count), { halign = "center" })
     row[3].handlers.onEditBoxDeactivated = function(_, text, textchanged)
       if textchanged then

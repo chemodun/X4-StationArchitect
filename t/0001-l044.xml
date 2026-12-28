@@ -90,8 +90,8 @@
       <t id="200">Untick to buy this ware instead of making it</t>
       <t id="201">Fits the plot to the modules in the plan</t>
       <t id="202">Drops the targets of Production and Ships and starts again from what the station has</t>
-      <t id="203">Wares and Ships are planned and built together</t>
-      <t id="204">Places the modules you list, apart from Wares and Ships</t>
+      <t id="203">Production and Ships are planned and built together</t>
+      <t id="204">Places the modules you list, apart from Production and Ships</t>
       <t id="205">The plot grows where the modules need it; a licence for it can be bought after the run</t>
       <t id="206">Bought or mined: %s</t>
       <t id="207">Bought, no blueprint of a module that makes it: %s</t>

@@ -103,7 +103,7 @@ Pick a build module from your blueprints, a fabrication bay or a maintenance bay
 - Under a maintenance bay, one slider per ship size sets the **resupplies per hour** (restocking a ship's ammunition and units). It starts at a tenth of what the bays manage.
 - **now** on a slider is what the station's bays are working on at the moment, per hour.
 
-Ships are planned with the game's High loadout, which sets their build time and wares; a bay builds one ship per production line at a time. The plan adds the wares those ships and resupplies use, their production chain under **Full production chain**, and the storage and docks for that flow. The options, the special modules and the Docking sliders are the ones of the Wares tab.
+Ships are planned with the game's High loadout, which sets their build time and wares; a bay builds one ship per production line at a time. The plan adds the wares those ships and resupplies use, their production chain under **Full production chain**, and the storage and docks for that flow. The options, the special modules and the Docking sliders are the ones of the Production tab.
 
 ![The Ships tab: an S/M Ship Fabrication Bay at 10 S and 5 M ships per hour, and an L Ship Maintenance Bay](docs/images/panel_ships.png)
 
