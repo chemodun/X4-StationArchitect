@@ -231,6 +231,8 @@ In the game's Extension Options, the Station Architect page has five settings:
 [*] A plot whose sides are not whole kilometres from the station grew by up to a kilometre although nothing reached past it
 [*] The progress bar could fall back while the layout of an upgrade was calculated
 [*] A new station kept a plot up to a kilometre per side larger than it needs
+[*] An upgrade built as a block of its own beside the station got a pier that was not planned
+[*] The licence for a new station covered the whole plot reserved for it, also the part the run gives back at its end
 [/list]
 [/list]
 [size=125][u][1.44] - 2026-12-21[/u][/size]
