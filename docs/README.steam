@@ -1,32 +1,32 @@
 [h1]Station Architect[/h1]
 
-Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is bought until you press [b]Confirm[/b].
+Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is built until you press [b]Confirm[/b].
 
 [h2][b]Features[/b][/h2]
 [list]
-[*] [b]Target planner[/b]: say what the station should make, not which modules: wares on the [b]Wares[/b] tab, ships to build or resupply per hour on the [b]Ships[/b] tab; several targets in one plan.
+[*] [b]Target planner[/b]: say what the station should make, not which modules: wares on the [b]Production[/b] tab, ships to build or resupply per hour on the [b]Ships[/b] tab; several targets in one plan.
 [*] [b]Compact layout[/b]: production, storage and habitats packed tight on connection modules; build modules on the sides with clear approach lanes; docks and piers on a row under the block, their lanes clear.
-[*] [b]Full cycle and workforce[/b]: optionally every intermediate ware down to raw resources and energy, habitats for the workforce, and its food and medicine.
+[*] [b]Full production chain and workforce[/b]: optionally every intermediate ware down to raw resources and energy, habitats for the workforce, and its food and medicine.
 [*] [b]Buy instead of make[/b]: untick a production module the plan adds for anything but a target; its ware is bought and the rest of the plan follows.
 [*] [b]Read from the game[/b]: production rates, sunlight and workforce bonuses, module sizes, docking bays, ship build times and the production lines of every build module; docks sized for the planned traffic.
 [*] [b]Docking[/b]: the dock areas and piers the planned trade needs, each count on a slider you can lower, capped at the room around the station.
-[*] [b]Special resource modules[/b]: Scrap Processors fed by tugs; with [b]Full cycle[/b] their scrap metal goes into your target wares and your ships' wares before any regular production.
+[*] [b]Special modules[/b]: Scrap Processors fed by tugs; with [b]Full production chain[/b] their scrap metal goes into your target wares and your ships' wares before any regular production.
 [*] [b]Preview first[/b]: modules, each ware's balance per hour, workforce and warnings before anything is placed.
 [*] [b]Existing stations[/b]: reads what a station makes and fills any shortfall, its docks included.
 [*] [b]From the map[/b]: right-click empty space, [b]Plan a station here[/b], and the build menu opens with the run started.
-[*] [b]Bill route[/b]: a manual list of modules and counts, placed the same way.
-[*] [b]Plot licence[/b]: shows the plot size and price where the plot costs money; [b]Optimize plot[/b] shrinks it afterwards.
+[*] [b]Module list[/b]: a manual list of modules and counts, placed the same way.
+[*] [b]Plot licence[/b]: shows the plot size and price where the plot costs money; [b]Fit plot[/b] shrinks it afterwards.
 [*] [b]The plan stays yours[/b]: edit, save or load it by hand; [b]Confirm module changes[/b] pays as usual, [b]Cancel module changes[/b] discards it.
 [/list]
 [h2][b]Limitations[/b][/h2]
 [list]
 [*] Works only inside the open build menu of a station you own, with your own blueprints.
 [*] Works on the Windows game and on the native Linux game. On the native Linux build only 9.00 is known. The Windows game running on Linux through Proton or Wine should work as on Windows.
-[*] Verified on the Windows 8.00 and 9.00 builds and on the native Linux 9.00 build of the game. On a build it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and Run stays off; nothing else in the build menu changes.
+[*] Verified on the Windows 8.00 and 9.00 builds and on the native Linux 9.00 build of the game. On a build it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and [b]Place modules[/b] stays off; nothing else in the build menu changes.
 [*] The plot is limited to the game's 20 km (the option [b]Largest plot[/b] allows up to 40 km), or to the size it has when it is larger: a layout that needs more is refused before anything is placed. Piers and dock areas are capped at the room around the station within that limit, so a station whose trade needs more gets fewer.
 [*] Extralarge modules are never planned. Vanilla has none among its blueprints; some total conversions add station-sized ones, and the plan takes the smaller modules instead.
 [*] Ship build times assume the station has its build drones; a shipyard without them builds several times slower than planned.
-[*] Docks and storage are sized for a target's whole output, as if all of it sells. A module far above vanilla rates (some modded mining modules make millions of units per hour) can then bring dozens of piers, dock areas and storage modules when its ware is a target, an existing station's starting target included; the docks stop at the room around the station. Pick a smaller kind of module in the ware list where it offers one, or lower the [b]Docking[/b] sliders and [b]Storage, hours of flow[/b] to the trade you expect.
+[*] Docks and storage are sized for a target's whole output, as if all of it sells. A module far above vanilla rates (some modded mining modules make millions of units per hour) can then bring dozens of piers, dock areas and storage modules when its ware is a target, an existing station's starting target included; the docks stop at the room around the station. Pick a smaller kind of module in the ware list where it offers one, or lower the [b]Docking[/b] sliders and [b]Storage, hours[/b] to the trade you expect.
 [*] Such a module that only feeds the production chain runs part-time and gets a warning, but [b]Workforce[/b] still houses all its workers; if a smaller variant is among your blueprints, the plan takes that one.
 [*] A module the game's editor refuses is never dropped silently: the placement starts over once, and a second refusal removes every module placed.
 [*] With Station Build Order, the panel cannot be expanded while a build order is changed there, and the build order cannot be changed while the panel is expanded or at work.
@@ -71,14 +71,14 @@ Or you can do it via the Nexus Mods - [url=https://www.nexusmods.com/x4foundatio
 
 [h2][b]Usage[/b][/h2]
 
-Open the build menu of one of your stations. The Station Architect panel sits under the menu's title bar; expand it to plan. It has three tabs: [b]Wares[/b], [b]Ships[/b] and [b]Bill[/b]. Wares and Ships edit one target, so one plan can make wares and build ships; the special resource modules, the options and the docking under them are shared. What a station has counts its built modules and those already planned in the open menu; expanding the panel reads them again.
+Open the build menu of one of your stations. The Station Architect panel sits under the menu's title bar; click its title to open it. It has three tabs: [b]Production[/b], [b]Ships[/b] and [b]Module list[/b]. Production and Ships edit one target, so one plan can make wares and build ships; the options, the special modules and the docking under them are shared, and the number behind a tab's name counts its targets, on [b]Ships[/b] its build modules with those the station has. What a station has counts its built modules and those already planned in the open menu; opening the panel reads them again when the plan has changed since. While it has not, your unfinished targets stay when you fold the panel to look at the station. [b]Reset[/b] drops them. A line under the tabs says what is missing before [b]Place modules[/b] can start, and every setting has a tooltip.
 
-[h2]Wares[/h2]
+[h2]Production[/h2]
 [list=1]
-[*] Pick a ware and press [b]Add a target[/b]. Each added target gets a slider for its number of production modules, with the ware's net per hour now and planned; on an existing station a slider starts at what the station already has, and releasing it at that lowest value removes the target. Modules with the same production count as one kind. A ware your blueprints make with several kinds (another race's recipe, a faster modded module) is listed once per kind, as "Ware / Module", and each such target counts only its own kind; with a [b]Modules race[/b] set, the list keeps that race's kinds.
+[*] Pick a ware in [b]Add a target...[/b]; it is added at once. Each target gets a slider for its number of production modules, with the ware's net per hour now and planned; on an existing station a slider starts at what the station already has, and releasing it at that lowest value removes the target. Modules with the same production count as one kind. A ware your blueprints make with several kinds (another race's recipe, a faster modded module) is listed once per kind, as "Ware / Module", and each such target counts only its own kind; with a [b]Module race[/b] set, the list keeps that race's kinds.
 [*] Set the options:
 [/list][list][list]
-[*] [b]Modules race[/b]: the race whose modules and ship hulls the plan prefers; [b]Any[/b] chooses from all your blueprints. Habitats, and under [b]Self-sufficient workforce[/b] the modules that feed them, follow [b]Workforce race[/b]. A new station's connection structures follow [b]Modules race[/b]; under [b]Any[/b], the race holding most of the planned habitats and production modules, or your smallest connection structures when those modules are all generic.
+[*] [b]Module race[/b]: the race whose modules and ship hulls the plan prefers; [b]Any[/b] chooses from all your blueprints. Habitats, and under [b]Self-sufficient workforce[/b] the modules that feed them, follow the race chosen at [b]Workforce[/b]. A new station's connection structures follow [b]Module race[/b]; under [b]Any[/b], the race holding most of the planned habitats and production modules, or your smallest connection structures when those modules are all generic.
 [*] [b]Layout[/b]: how the run lays the station out; the panel remembers the last choice.
 [list]
 [*] [b]Cube[/b] (the default): a square base, the station as close to a cube as its modules and docks allow.
@@ -90,15 +90,13 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 [/list]
      A standing station keeps its place; in [b]Cube[/b] and [b]Small plot[/b] it grows on its shorter side first.
 [list][list]
-[*] [b]Full cycle[/b]: every intermediate ware down to raw resources and energy.
-[*] [b]Workforce[/b]: habitats for the workforce of the planned modules. On an existing station it starts unticked while the station has no habitat.
-[*] [b]Self-sufficient workforce[/b]: with [b]Full cycle[/b] and [b]Workforce[/b], the food and medicine of that workforce too.
-[*] [b]Workforce race[/b]: the race of the habitats' workforce, and so of what it eats. The list holds the races of your habitat blueprints.
-[*] [b]Storage, hours of flow[/b]: how many hours of each ware's flow the storage holds, 1 to 24, 4 by default. Each ware gets one module of the smallest size that holds it, several only of the largest size. On an existing station the storage it has to spare is filled first, and only the rest gets new modules.
-[*] [b]Keep storage hours for later stations[/b]: ticking it saves the [b]Storage, hours of flow[/b] value, and while it is ticked every change of the slider is saved too. Later plans start from the saved value with the box ticked. Unticking it stops the saving; the slider and the saved value stay as they are.
+[*] [b]Full production chain[/b]: every intermediate ware down to raw resources and energy.
+[*] [b]Workforce[/b]: habitats for the workforce of the planned modules, and the race of that workforce, which sets what it eats. The list holds the races of your habitat blueprints. On an existing station it starts unticked while the station has no habitat.
+[*] [b]Self-sufficient workforce[/b]: with [b]Full production chain[/b] and [b]Workforce[/b], the food and medicine of that workforce too.
+[*] [b]Storage, hours[/b]: how many hours of each ware's flow the storage holds, 1 to 24. It starts at the option [b]Storage hours[/b] and changes this plan only. Each ware gets one module of the smallest size that holds it, several only of the largest size. On an existing station the storage it has to spare is filled first, and only the rest gets new modules.
 [/list]
-[/list]3. [b]Docking[/b] has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again, unless the room around the station cuts both sliders. On an existing station they show without a target too, sized for the station's own trade; a small station with one short pier is offered up to three, more with a larger trade. The faces around the station take only so many: once the panel has checked them (a moment after a change, a few seconds on a very large station), a slider stops at what fits, and a line under the sliders tells how many fit of what the trade needs. While that check runs, a bar above the buttons shows its progress and [b]Run[/b] waits for it.
-[list=1][*] Check the preview: the planned modules, each ware's net per hour now and planned, the workforce and trade line, and any warning. On an existing station a line under the planned modules names the shortfalls the plan covers: wares the station makes that run short (under [b]Full cycle[/b] also the wares it uses) and missing housing.
+[/list]3. [b]Docking[/b] has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again, unless the room around the station cuts both sliders. On an existing station they show without a target too, sized for the station's own trade; a small station with one short pier is offered up to three, more with a larger trade. The faces around the station take only so many: once the panel has checked them (a moment after a change, a few seconds on a very large station), a slider stops at what fits, and a line under the sliders tells how many fit of what the trade needs. While that check runs, a bar above the buttons shows its progress and [b]Place modules[/b] waits for it.
+[list=1][*] Check the preview, one list under the number of modules to add and their build cost. The cost is what the build wares cost at the station's buy prices, and a minimum: the connection modules come with the layout, and equipment and a plot licence are not in it. The list holds the warnings first, then the modules, the workforce and trade, the sector's sunlight where solar modules or the full production chain depend on it, the wares that are bought or mined, and each ware's net per hour. On an existing station a line under the modules names the shortfalls the plan covers: wares the station makes that run short (under [b]Full production chain[/b] also the wares it uses) and missing housing.
 [*] A production module planned for anything but a target (an intermediate ware, the habitats' food, a shortfall, a ware your ships use) has a box in the planned modules, ticked. Untick it when the station should buy that ware instead: the module is not built, its row stays with the count it would take, and the plan is made again around the bought ware, its storage and docks included. The modules that only fed it go with it. The modules of the targets themselves have no box; their sliders set them.
 [/list]
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_target.png[/img]
@@ -115,31 +113,31 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 
 [h2]Ships[/h2]
 
-Pick a build module from your blueprints, a fabrication bay or a maintenance bay, and press [b]Add a module[/b]. Every build module kind the station has or you added gets a slider of its count, starting at what the station has; an added kind released at 0 is removed.
+Pick a build module from your blueprints, a fabrication bay or a maintenance bay, in [b]Add a module...[/b]. Every build module kind the station has or you added gets a slider of its count, starting at what the station has; an added kind released at 0 is removed.
 [list]
 [*] Under a fabrication bay, one slider per ship size it builds sets the [b]ships per hour[/b], up to what those bays can build. It starts at that top, the bays' full capacity: lower it to the ships you expect to sell. An existing yard's bays start there too, so its first plan sizes docks and storage for full capacity. Sizes that share a bay share its time, so lowering one raises the other's top.
 [*] Under a maintenance bay, one slider per ship size sets the [b]resupplies per hour[/b] (restocking a ship's ammunition and units). It starts at a tenth of what the bays manage.
 [*] [b]now[/b] on a slider is what the station's bays are working on at the moment, per hour.
 [/list]
-Ships are planned with the game's High loadout, which sets their build time and wares; a bay builds one ship per production line at a time. The plan adds the wares those ships and resupplies use, their production chain under [b]Full cycle[/b], and the storage and docks for that flow. The special resource modules, the options and the Docking sliders are the ones of the Wares tab.
+Ships are planned with the game's High loadout, which sets their build time and wares; a bay builds one ship per production line at a time. The plan adds the wares those ships and resupplies use, their production chain under [b]Full production chain[/b], and the storage and docks for that flow. The options, the special modules and the Docking sliders are the ones of the Production tab.
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_ships.png[/img]
 
-[h2]Special resource modules[/h2]
+[h2]Special modules[/h2]
 
-Both tabs have this section. It works with [b]Full cycle[/b] only and is greyed out without it. Special resource modules (Scrap Processors) are fed by tugs rather than by trade. Pick one and press [b]Add a module[/b]: its slider sets how many the station has, from its own count up to 10 more, and shows the module's output per hour; released at the station's count it is removed. On an existing station the section starts with the modules it has.
+Both tabs have this row. It works with [b]Full production chain[/b] only and is greyed out without it. Special modules (Scrap Processors) are fed by tugs rather than by trade. Pick one in [b]Add a module...[/b]: its slider sets how many the station has, from its own count up to 10 more, and shows the module's output per hour; released at the station's count it is removed. On an existing station the sliders start with the modules it has.
 
 Their scrap metal feeds the scrap recycling modules that make your target wares and your ships' wares; only the rest comes from regular production modules, and a surplus is sold. Tugs bring the raw scrap straight to them, so it adds no docks, piers or storage.
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_special.png[/img]
 
-[h2]Run[/h2]
+[h2]Place modules[/h2]
 [list=1]
-[*] Press [b]Run[/b]. The run first finds a layout. When a pier or dock area finds no room within the plot limit (20 km, more with the option [b]Largest plot[/b] or on a larger plot), the panel says how many and asks whether to [b]Continue[/b] without them; the result line counts the docks left out. Where the plot costs money, it then shows the plot size it needs and the licence price, and places nothing until you press [b]Buy licence[/b]; [b]Cancel[/b] ends the run at either question. A layout with [b]Few connectors[/b] that needs a much larger plot than usual asks before it goes on, too.
+[*] Press [b]Place modules[/b]. The run first finds a layout. When a pier or dock area finds no room within the plot limit (20 km, more with the option [b]Largest plot[/b] or on a larger plot), the panel says how many and asks whether to [b]Continue[/b] without them; the result line counts the docks left out. Where the plot costs money, it then shows the plot size it needs and the licence price, and places nothing until you press [b]Buy licence[/b]; [b]Cancel[/b] ends the run at either question. A layout with [b]Few connectors[/b] that needs a much larger plot than usual asks before it goes on, too.
 [/list]
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_licence.png[/img]
 [list=1]
-[*] The run places the modules one after another, in turns from the bottom up: the station works after its first turn and every turn adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first turn with one pier and one dock area and grows from that pier (with [b]Few connectors[/b] the few modules they hang on come before them); habitats and the modules that only feed them come after 30 % of the turns, spread evenly over the rest. The panel shows the progress and the turn, and [b]Stop[/b] halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The list of saved construction plans is off until the run ends. The menu's lists are rebuilt once when the run ends, not after every module.
+[*] The run places the modules one after another, in stages from the bottom up: the station works after its first stage and every stage adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first stage with one pier and one dock area and grows from that pier (with [b]Few connectors[/b] the few modules they hang on come before them); habitats and the modules that only feed them come after 30 % of the stages, spread evenly over the rest. The panel shows the progress and the stage, and [b]Stop[/b] halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The list of saved construction plans is off until the run ends. The menu's lists are rebuilt once when the run ends, not after every module.
 [/list]
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_running.png[/img]
 
@@ -147,8 +145,8 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 [list=1]
 [*] If the game's editor still refuses a module after a few retries, the run removes every module it placed and starts the placement over, once. A second refusal removes everything again.
 [/list]
-   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. [b]Cube[/b], [b]Small plot[/b] and [b]Long[/b] need a connection structure with six arms among your blueprints; [b]Few connectors[/b] does not.
-[list=1][*] When the run ends the panel folds to its result (placed, failed). Check the plan, change what you like by hand, and press [b]Confirm module changes[/b] as usual. [b]Optimize plot[/b] fits the plot to the planned modules, so a plot the run grew is not paid larger than needed. [b]Reset[/b] starts the target over from what the station has. While a plot's licence is still due (a new plot before its run, or after a [b]Bill[/b] run, which grows the plot without asking), the panel shows it as an additional licence fee, on top of what was paid, with its own [b]Buy licence[/b].
+   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. [b]Cube[/b], [b]Small plot[/b] and [b]Long[/b] need a connection structure with six arms among your blueprints; [b]Few connectors[/b] does not. An upgrade without one goes on at the free connections of the station.
+[list=1][*] When the run ends the panel folds to its result and says what is left to do: check the plan, change what you like by hand, and press [b]Confirm module changes[/b] as usual. After a [b]Stop[/b] the modules placed so far stay in the plan. [b]Fit plot[/b] fits the plot to the planned modules, so a plot the run grew is not paid larger than needed. [b]Reset[/b] starts the target over from what the station has. While a plot's licence is still due (a new plot before its run, or after a [b]Module list[/b] run, which grows the plot without asking), the panel shows it as an additional licence fee, on top of what was paid, with its own [b]Buy licence[/b].
 [/list]
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/build_menu_done.png[/img]
 
@@ -158,35 +156,36 @@ Right-click empty space in a sector on the map and choose [b]Plan a station here
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_context_menu.png[/img]
 
-The dialog has the same [b]Wares[/b] and [b]Ships[/b] tabs, plus [b]Preset for all station modules[/b] (the loadout of the new modules). Its [b]Docking[/b] sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds; OK waits while that room is checked, with the bar above it.
+The dialog has the same [b]Production[/b] and [b]Ships[/b] tabs, plus [b]Module loadout[/b] (the loadout of the new modules). Its [b]Docking[/b] sliders stop at the room around the station, as in the build menu, so the counts it shows are the ones the run builds; [b]Create new plot[/b] waits while that room is checked, with the bar above it.
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_dialog.png[/img]
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_dialog_room_check.png[/img]
 
-OK closes the dialog and puts the game's own plot box on your cursor, as the Plots tab's [b]Create plot[/b] does: the box turns red where a plot may not go, and a left click reserves it. A right click or Escape before that click cancels the plan.
+[b]Create new plot[/b] closes the dialog and puts the game's own plot box on your cursor, as the Plots tab's [b]Create plot[/b] does: the box turns red where a plot may not go, and a left click reserves it. A right click or Escape before that click cancels the plan.
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/map_plot_placement.png[/img]
 
 The build menu then opens and the run starts. The plot starts at 1 km and grows with the modules, and the run leaves it on whole kilometres; [b]Confirm module changes[/b] stays your click.
 
-[h2]Bill[/h2]
+[h2]Module list[/h2]
 
-The manual route: [b]Add[/b] puts a row in the bill, with the category of the row above; pick its category and a module from your blueprints and type the count, 1 to 99. Repeat for every module type; a row's X removes it, [b]Clear[/b] empties the bill.
+The manual route: [b]Add[/b] puts a row in the list, with the category of the row above; pick its category and a module from your blueprints and type the count, 1 to 99. Repeat for every module type; a row's X removes it, [b]Clear[/b] empties the list.
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/panel_bill.png[/img]
 
-[b]Run[/b] places the modules on the station's free connections, nearest to the centre first, docks, piers, build and defence modules on outward connections. A connection module in the bill is not placed as such: it is the connector the run inserts when a module finds no free connection, up to six per module, whatever its count.
+[b]Place modules[/b] places the modules on the station's free connections, nearest to the centre first, docks, piers, build and defence modules on outward connections. A connection module in the list is not placed as such: it is the connector the run inserts when a module finds no free connection, up to six per module, whatever its count.
 
 [h2][b]Options[/b][/h2]
 
-In the game's Extension Options, the Station Architect page has four settings:
+In the game's Extension Options, the Station Architect page has five settings:
 
 [img]https://raw.githubusercontent.com/chemodun/X4-StationArchitect/refs/heads/main/docs/images/options_page.png[/img]
 [list]
 [*] [b]Count research resources as station consumption[/b] (off by default): the game reports the resources of a research in progress as an hourly consumption of the station, the whole amount over the research time, so a short research with a large bill reads as millions per hour. Off, a plan leaves them out as the one-time need they are. On, a plan covers them with production modules.
 [*] [b]Trade through piers[/b] (70 % by default, 50 to 95 %): the share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion.
 [*] [b]Largest plot[/b] (20 km by default, up to 40 km): how far a run may grow the plot along each axis. The plot sliders of the game stop at 20 km, the game itself does not. Above that a station can hold more modules, its plot costs more, and it can reach over what stands around it: the game checks the neighbours only while you place the plot, not when it grows. At 20 km the limit of the game counts, or that of a mod that raises it. A plot that is larger already keeps its size; the game's own plot sliders still end at 20 km, use them only to make it smaller. With more room the layout [b]Long[/b] may turn out longer.
+[*] [b]Storage hours[/b] (4 by default, 1 to 24): how many hours of each ware's flow the storage of a new plan holds. The slider in the panel changes it for one plan.
 [*] [b]Debug Level[/b] (None, Debug, Trace) for the game log.
 [/list]
 [h2][b]Videos[/b][/h2]
@@ -213,11 +212,25 @@ In the game's Extension Options, the Station Architect page has four settings:
 [*] Added
 [list]
 [*] Layout [b]Few connectors[/b] for new stations: modules snap directly onto each other
+[*] The panel shows the least a plan costs to build before anything is placed, and the sunlight it reckons with
 [/list]
 [*] Changed
 [list]
 [*] The layout is chosen in the panel and the map dialog, no longer in the options
 [*] When a layout does not work out, the panel stays open, gives the reason and names the other layouts to try
+[*] The result of a run says what is left to do, and the panel says why the button is off
+[*] Picking a ware or a module adds it at once
+[*] Warnings, modules and balance are one list with the number of planned modules, warnings first
+[*] Raw resources are listed as bought or mined, no longer as warnings
+[*] Every setting and each layout has a short tooltip
+[*] New names: [b]Production[/b] (was Wares), [b]Module list[/b] (Bill), [b]Place modules[/b] (Run), [b]Fit plot[/b] (Optimize plot), [b]Module race[/b] (Modules race), [b]Full production chain[/b] (Full cycle)
+[*] Folding the panel keeps unfinished targets
+[*] "Keep storage hours for later stations" is now the option [b]Storage hours[/b]
+[/list]
+[*] Fixed
+[list]
+[*] The list of planned modules was missing on small screens
+[*] With several targets the panel could reach past the bottom of the screen, its buttons with it
 [/list]
 [/list]
 [h2][2.00] - 2026-12-28[/h2]
