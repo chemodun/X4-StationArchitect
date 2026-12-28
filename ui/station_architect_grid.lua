@@ -77,7 +77,7 @@ grid.sandwich = true
 -- "long" = the footprints of grid.footprintRatios. grid.shape: eval override of the player's option
 ---@type string?
 grid.shape = nil
--- "few" (sab.direct) has no base of its own: the room check and the layout it falls back to take the cube's
+-- "few" (sab.direct) has no base of its own: what the plan asks of the shape is the cube's
 function grid.Shape()
   local shape = grid.shape or sab.stationShape or "cube"
   return shape == "few" and "cube" or shape
@@ -5030,11 +5030,9 @@ function grid.Step(run)
   local ok, err = coroutine.resume(run.packer, run)
   if not ok then
     sab.Error("grid layout failed: %s", tostring(err))
-    sab.StopRun("grid layout failed", true)
+    sab.StopLayout("grid layout failed", {}, true)
     return
   end
-  -- the few connectors layout gave up: the run goes on with the grid's packer, or without one
-  if not run.packer or run.phase ~= "pack" then return end
   if coroutine.status(run.packer) == "dead" then
     run.packed = getElapsedTime()
     local function stats(list)
@@ -5049,10 +5047,14 @@ function grid.Step(run)
     sab.Debug("grid: pack frames: %d at the base budget (mean %.3f s, median %.3f, max %.3f), %d boosted (mean %.3f s, median %.3f, max %.3f)",
       nb, mb, medb, maxb, nx, mx, medx, maxx)
   end
+  if coroutine.status(run.packer) == "dead" and run.noLayout then
+    run.packer = nil
+    sab.StopLayout("no few connectors layout", { noLayout = true })
+    return
+  end
   if coroutine.status(run.packer) == "dead" and run.tooLarge then
     run.packer = nil
-    sab.StopRun("the layout is past the plot limit")
-    sab.lastRun = { placed = 0, failed = 0, tooLarge = "> " .. run.tooLarge - 1, limit = sab.plotLimit[2] }
+    sab.StopLayout("the layout is past the plot limit", { tooLarge = "> " .. run.tooLarge - 1, limit = sab.plotLimit[2] })
     return
   end
   if coroutine.status(run.packer) == "dead" and run.packOnly then

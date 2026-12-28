@@ -63,6 +63,10 @@
       <t id="170">%s: room around the station for %s of the %s the trade needs</t>
       <t id="172">Checking the room around the station</t>
       <t id="173">A saved plan can be loaded again when the run of Station Architect ends</t>
+      <t id="174">No layout found for these modules, nothing placed</t>
+      <t id="175">You can try another layout: %s</t>
+      <t id="176">This layout needs a plot of %s x %s x %s km, more than usual for these modules</t>
+      <t id="177">Larger plot declined, nothing placed</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Station Architect</t>
@@ -72,11 +76,13 @@
       <t id="90004">The share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion. Applies to new plans and upgrades, docks that stand always stay.</t>
       <t id="90005">Largest plot</t>
       <t id="90006">How far a run may grow the plot along each axis. The game's own sliders stop at 20 km; above that a station can hold more modules, and its plot costs more. At 20 km the limit of the game counts, or that of a mod which raises it. A plot that is larger already keeps its size.</t>
-      <t id="90010">Station shape</t>
+
+      <!-- Layout, in the panel and the map dialog (90010) -->
+      <t id="90010">Layout</t>
       <t id="90011">Cube</t>
       <t id="90012">Small plot</t>
       <t id="90013">Long</t>
-      <t id="90014">The base a run builds a new station on. Cube: a square base, the station as close to a cube as its modules and docks allow. Small plot: a base chosen for a small plot, up to 2.5 times as long as wide. In both a small station takes short piers with one approach lane if its module race has one. Long: a base twice as long as wide. Few connectors: modules snap directly onto each other, connection modules stand only where nothing else holds; the calculation takes longer, few connections stay free for a later upgrade, and a bill that finds no such layout is built as a Cube. A standing station keeps its place; in Cube and Small plot it grows on its shorter side first.</t>
+      <t id="90014">How a run lays out the station. Cube: a square base, the station as close to a cube as its modules and docks allow. Small plot: a base chosen for a small plot, up to 2.5 times as long as wide. In both a small station takes short piers with one approach lane if its module race has one. Long: a base twice as long as wide. Few connectors, for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds; the calculation takes longer and few connections stay free for a later upgrade. A standing station keeps its place; in Cube and Small plot it grows on its shorter side first.</t>
       <t id="90015">Few connectors</t>
 
       <!-- Section: Debug (90900) -->

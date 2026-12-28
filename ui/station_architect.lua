@@ -109,10 +109,28 @@ function sab.ReadConfig()
   sab.countResearch = sab.cfg.countResearch == true or sab.cfg.countResearch == 1
   sab.planner.lShare = math.max(50, math.min(95, tonumber(sab.cfg.pierShare) or 70)) / 100
   sab.largestPlot = math.max(20, math.min(40, tonumber(sab.cfg.largestPlot) or 20))
-  -- the base the grid packs a station on (grid.Shape)
+  -- the layout last chosen in the panel
   local shape = sab.cfg.stationShape
   sab.stationShape = (shape == "box" or shape == "long" or shape == "few") and shape or "cube"
   sab.panelDirty = true
+end
+
+-- The layouts in the panel's order, and the one a run takes: the player's, or the eval override (grid.shape); few connectors is for new
+-- stations only.
+local LAYOUTS = { "cube", "box", "long", "few" }
+local LAYOUT_TEXT = { cube = 90011, box = 90012, long = 90013, few = 90015 }
+function sab.Layout(empty)
+  local layout = sab.grid.shape or sab.stationShape or "cube"
+  return layout == "few" and not empty and "cube" or layout
+end
+
+-- { id, name } of the layouts a new (empty) or standing station can take, without except
+function sab.Layouts(empty, except)
+  local list = {}
+  for _, id in ipairs(LAYOUTS) do
+    if id ~= except and (empty or id ~= "few") then list[#list + 1] = { id = id, name = tostring(ReadText(1972092448, LAYOUT_TEXT[id])) } end
+  end
+  return list
 end
 
 -- nil removes the key
@@ -1139,8 +1157,7 @@ function sab.OfferPlot(run)
   if box then pos, neg, change, f, over = plot.change(box, run.fromEmpty, true) end
   -- a layout past the plot cap would leave modules outside: nothing is placed
   if over then
-    sab.StopRun(string.format("the layout needs %.1f km, above the plot cap of %.1f km", over.need, over.limit))
-    sab.lastRun = { placed = 0, failed = 0, tooLarge = plot.kmText(over.need), limit = over.limit }
+    sab.StopLayout(string.format("the layout needs %.1f km, above the plot cap of %.1f km", over.need, over.limit), { tooLarge = plot.kmText(over.need), limit = over.limit })
     return
   end
   local g = run.grid
@@ -1154,13 +1171,12 @@ function sab.OfferPlot(run)
     for _, e in ipairs(sab.ReadPlan()) do count(e.macro) end
     for _, it in ipairs(run.items) do count(it.macro) end
     if piers == 0 or docks == 0 then
-      sab.StopRun(string.format("%d of %d docks find no room within the plot cap and the station would keep %d piers and %d docks", noRoom[1], noRoom[2], piers, docks))
-      sab.lastRun = { placed = 0, failed = 0, noRoom = noRoom }
+      sab.StopLayout(string.format("%d of %d docks find no room within the plot cap and the station would keep %d piers and %d docks", noRoom[1], noRoom[2], piers, docks), { noRoom = noRoom })
       return
     end
     sab.Debug("%d of %d docks find no room within the plot cap (%d piers and %d docks stay): the player decides whether the rest is placed", noRoom[1], noRoom[2], piers, docks)
   end
-  local offer = { sector = sector, price = 0, noRoom = noRoom }
+  local offer = { sector = sector, price = 0, noRoom = noRoom, large = run.largePlot }
   if box and not plot.isFree(sector) then
     local size = plot.sizeOf(f)
     local price = plot.price(sector, size)
@@ -1176,7 +1192,7 @@ function sab.OfferPlot(run)
       box.min[1] / 1000, box.max[1] / 1000, box.min[2] / 1000, box.max[2] / 1000, box.min[3] / 1000, box.max[3] / 1000)
     offer.pos, offer.neg, offer.change, offer.size, offer.price = pos, neg, change, size, price
   end
-  if offer.price <= 0 and not noRoom then
+  if offer.price <= 0 and not (noRoom or offer.large) then
     run.phase = "begin"
     return
   end
@@ -1185,7 +1201,7 @@ function sab.OfferPlot(run)
   sab.expanded, sab.panelDirty = true, true
 end
 
--- The panel's answer to the offer, one question at a time: the docks left out first, then the licence; accept
+-- The panel's answer to the offer, one question at a time: the docks left out or the larger plot first, then the licence; accept
 -- pays (when due) and places, decline stops with nothing placed.
 function sab.AnswerPlot(accept)
   ---@type table?
@@ -1193,13 +1209,17 @@ function sab.AnswerPlot(accept)
   local o = run and run.offer
   if not o then return end
   if not accept then
-    sab.StopRun(o.noRoom and "docks without room declined" or "plot licence declined")
-    sab.lastRun = { placed = 0, failed = 0, declined = not o.noRoom or nil, noRoom = o.noRoom }
+    if o.noRoom or o.large then
+      sab.StopLayout(o.noRoom and "docks without room declined" or "larger plot declined", { noRoom = o.noRoom, large = o.large })
+      return
+    end
+    sab.StopRun("plot licence declined")
+    sab.lastRun = { placed = 0, failed = 0, declined = true }
     return
   end
-  if o.noRoom and o.price > 0 then
-    sab.Debug("%d docks left out agreed; the licence is the next question", o.noRoom[1])
-    o.noRoom = nil
+  if (o.noRoom or o.large) and o.price > 0 then
+    sab.Debug("%s agreed; the licence is the next question", o.noRoom and o.noRoom[1] .. " docks left out" or "the larger plot")
+    o.noRoom, o.large = nil, nil
     sab.panelDirty = true
     return
   end
@@ -1388,8 +1408,6 @@ local function owned(lib)
   return sab.menu.modules and sab.menu.modules[lib] or {}
 end
 
-sab.OwnedModules = owned
-
 -- The owned connection modules as a kit: the cross only first, then the fewest grid items without a pose on it
 -- (items: the grid route), then one of race (nil: none), then the smallest cell (the denser pack), the most arms,
 -- the name; every strut length.
@@ -1459,7 +1477,7 @@ end
 
 -- for the grid layout (station_architect_grid.lua)
 sab.geo = { rotate = rotate, unit = unit, mulRows = mulRows, worldBox = worldBox, zoneBoxes = zoneBoxes, armOf = armOf, strutFor = strutFor,
-  column = columnClass, zoneMargin = ZONE_MARGIN, raceOf = raceOf, owned = function(lib) return sab.OwnedModules(lib) end }
+  column = columnClass, zoneMargin = ZONE_MARGIN, raceOf = raceOf, owned = owned }
 
 -- The shortest combination of at most four struts spanning need or more: lengths, longest first.
 local function spanWith(lengths, need)
@@ -1703,8 +1721,6 @@ local function finishLayout(run)
   if run.fromEmpty and newStationRoot(run) then sab.Debug("new station: rooted on its first pier %s", run.rootPier.macro) end
   sab.grid.Start(run)
 end
-
-sab.FinishLayout = finishLayout
 
 -- One sorted list per item: every free connection x every module connection x four rolls; an outer or reach
 -- item takes outward connections only. Bonuses order the list: a reach connector continues straight from the
@@ -2136,7 +2152,7 @@ function sab.StartRun(items, connector, turns, gridRoute, opts)
   if box then plot.shrinkGrowth("a new run", box) end
   local run = { items = items, next = 1, phase = "begin", placed = 0, failed = 0, connector = connector, turns = turns,
     stopOnFail = opts and opts.stopOnFail, packOnly = opts and opts.packOnly, moduleRace = opts and opts.moduleRace,
-    subdivide = opts and opts.subdivide, plainLayout = opts and opts.plainLayout, roomShape = opts and opts.roomShape, started = getElapsedTime(), frames = 0, searchFrames = 0, searches = 0 }
+    subdivide = opts and opts.subdivide, roomShape = opts and opts.roomShape, started = getElapsedTime(), frames = 0, searchFrames = 0, searches = 0 }
   readPlanState(run, editor)
   if engineLost then return false end
   local cs = connector and sab.sizes[connector.macro]
@@ -2144,6 +2160,7 @@ function sab.StartRun(items, connector, turns, gridRoute, opts)
   run.planCount = tonumber(C.GetNumBuildMapConstructionPlan(menu.holomap, false))
   run.fromEmpty = run.n == 0
   run.gridRoute = gridRoute
+  run.layout = gridRoute and sab.Layout(run.fromEmpty) or nil
   wantConns(items, gridRoute)
   run.probed = getElapsedTime()
   finishLayout(run)
@@ -2197,7 +2214,10 @@ local function roomJob(station, spec, plan, spot)
     docks = docks or d.max > d.have
   end
   local entries = spot and {} or sab.ReadPlan()
-  local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace), "shape " .. sab.grid.Shape(),
+  -- few connectors has no faces to fill: its layout takes every dock or does not come about
+  local layout = sab.Layout(#entries == 0)
+  docks = docks and layout ~= "few"
+  local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace), "shape " .. layout,
     "limit " .. table.concat(plot.limits(spot), " ") }
   for macro, n in pairs(counts) do parts[#parts + 1] = macro .. "=" .. n end
   table.sort(parts)
@@ -2309,6 +2329,26 @@ function sab.StopRun(reason, failed)
   refreshPlanTable(run.placed > 0)
 end
 
+-- A layout that did not work out: nothing placed, no other layout taken; the panel stays open with the reason (result, for progressText) and
+-- names the others.
+function sab.StopLayout(reason, result, failed)
+  local run = sab.run
+  sab.StopRun(reason, failed)
+  result.placed, result.failed, result.error = 0, 0, failed or nil
+  if run and run.layout then
+    result.others = sab.OtherLayouts(run)
+    sab.expanded = true
+  end
+  sab.lastRun, sab.panelDirty = result, true
+end
+
+-- the names of the layouts the run did not take
+function sab.OtherLayouts(run)
+  local names = {}
+  for _, l in ipairs(sab.Layouts(run.fromEmpty, run.layout)) do names[#names + 1] = l.name end
+  return table.concat(names, ", ")
+end
+
 -- The items and the plan count as the placement begins; a restart puts each item table back as it was (pairs
 -- reference the tables).
 local function keepStart(run)
@@ -2351,18 +2391,19 @@ local function restartPlacement(run)
   return true
 end
 
--- A layout the editor refuses: the run's entries out, the same bill packed again with the option key set.
-local function packAgain(run, item, key, value, why)
+-- A layout packed on the finer cell that the editor refuses: the run's entries out, the same bill packed again
+-- on the 400 m cell.
+local function fallBackToCoarse(run, item)
   local rb, expanded = run.restartBill, sab.expanded
   removePlaced(run)
   run.placed = 0
-  sab.StopRun(why)
+  sab.StopRun("the layout is packed again on the 400 m cell")
   -- the second pass shows its progress as the first did
   local result = sab.lastRun
   sab.expanded, sab.lastRun = expanded, nil
   local opts = {}
   for k, v in pairs(rb.opts or {}) do opts[k] = v end
-  opts[key] = value
+  opts.subdivide = 1
   if not sab.StartBill(rb.bill, opts) then
     sab.expanded, sab.lastRun = false, result
     result.failedTwice = GetMacroData(item.macro, "name")
@@ -2453,7 +2494,7 @@ function sab.Tick(chained)
     if (run.packR or 1) > 1 and run.restartBill then
       sab.Debug("%s: the editor refuses the layout on the %d x finer cell, the %d placed entries come out, the bill is packed again on the 400 m cell",
         item.macro, run.packR, run.placed)
-      packAgain(run, item, "subdivide", 1, "the layout is packed again on the 400 m cell")
+      fallBackToCoarse(run, item)
       return
     end
     -- the editor refuses some valid placements for a while: everything out and once more from the start
@@ -2464,15 +2505,9 @@ function sab.Tick(chained)
       sab.StopRun("the editor is not reachable for the restart", true)
       return
     end
-    if run.direct and run.restartBill then
-      sab.Debug("%s: the editor refuses the few connectors layout, the %d placed entries come out, the cube layout instead", item.macro, run.placed)
-      packAgain(run, item, "plainLayout", true, "the cube layout instead of few connectors")
-      return
-    end
     removePlaced(run)
     run.placed = 0
-    sab.StopRun("stopped at a failure for the second time, every placed entry removed")
-    sab.lastRun.failedTwice = GetMacroData(item.macro, "name")
+    sab.StopLayout("stopped at a failure for the second time, every placed entry removed", { failedTwice = GetMacroData(item.macro, "name") })
     return
   end
   registerEntry(run, item)
@@ -2901,6 +2936,24 @@ function sab.RunBill()
   if sab.StartBill(bill) then sab.panelDirty = true end
 end
 
+-- a stop's reason with the layouts left to try
+local function withOthers(text, others)
+  if not others or others == "" then return text end
+  return text .. ". " .. string.format(tostring(ReadText(PAGE, 175)), others)
+end
+
+local function resultText(last)
+  if last.declined then return ReadText(PAGE, 143) end
+  if last.noLayout then return ReadText(PAGE, 174) end
+  if last.large then return ReadText(PAGE, 177) end
+  if last.failedTwice then return string.format(tostring(ReadText(PAGE, 163)), last.failedTwice) end
+  if last.tooLarge then return string.format(tostring(ReadText(PAGE, 147)), last.tooLarge, plot.kmText(last.limit)) end
+  if last.noRoom then return string.format(tostring(ReadText(PAGE, 164)), last.noRoom[1], last.noRoom[2], plot.limitText()) end
+  local line = string.format(tostring(ReadText(PAGE, last.error and 167 or last.changed and 154 or 107)), last.placed, last.failed)
+  if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
+  return line
+end
+
 local function progressText()
   local run = sab.run
   if run then
@@ -2909,21 +2962,15 @@ local function progressText()
   if not sab.Editor() then return ReadText(PAGE, 108) end
   if not macroDataOk() then return ReadText(PAGE, 153) end
   local last = sab.lastRun
-  if last and last.declined then return ReadText(PAGE, 143) end
-  if last and last.failedTwice then return string.format(tostring(ReadText(PAGE, 163)), last.failedTwice) end
-  if last and last.tooLarge then return string.format(tostring(ReadText(PAGE, 147)), last.tooLarge, plot.kmText(last.limit)) end
-  if last and last.noRoom then return string.format(tostring(ReadText(PAGE, 164)), last.noRoom[1], last.noRoom[2], plot.limitText()) end
-  if not last then return "" end
-  local line = string.format(tostring(ReadText(PAGE, last.error and 167 or last.changed and 154 or 107)), last.placed, last.failed)
-  if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
-  return line
+  return last and withOthers(resultText(last), last.others) or ""
 end
 
 -- the item in work and how far its candidate list is; the plot offer while it waits
 local function progressDetail()
   local run = sab.run
   local o = run and run.phase == "confirm" and run.offer
-  if o and o.noRoom then return string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], plot.limitText()) end
+  if o and o.noRoom then return withOthers(string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], plot.limitText()), sab.OtherLayouts(run)) end
+  if o and o.large then return withOthers(string.format(tostring(ReadText(PAGE, 176)), o.large[1], o.large[2], o.large[3]), sab.OtherLayouts(run)) end
   if o then
     return string.format(tostring(ReadText(PAGE, 142)), plot.kmText(o.size.x / 1000), plot.kmText(o.size.y / 1000), plot.kmText(o.size.z / 1000),
       ConvertMoneyString(o.price, false, true, 0, true) .. " " .. ReadText(1001, 101))
@@ -3351,6 +3398,15 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
   local kit = rowKit(stable, idle, buttonHeight, dirty)
   local input, dropdown, checkbox = kit.input, kit.dropdown, kit.checkbox
   dropdown(input(ReadText(PAGE, 150)), choices.moduleRaces, t.moduleRace, function(id) t.moduleRace = id end)
+  local empty = key == "dialog" or #sab.ReadPlan() == 0
+  local layouts = {}
+  for _, l in ipairs(sab.Layouts(empty)) do layouts[#layouts + 1] = option(l.id, l.name) end
+  row = input(ReadText(PAGE, 90010))
+  dropdown(row, layouts, sab.Layout(empty), function(id)
+    sab.stationShape, sab.lastRun = id, nil
+    sab.WriteConfig("stationShape", id)
+  end)
+  row[2].properties.mouseOverText = ReadText(PAGE, 90014)
   checkbox(input(ReadText(PAGE, 119), 3), t.fullCycle, true, function(v) t.fullCycle = v end)
   checkbox(input(ReadText(PAGE, 120), 3), t.workforce, true, function(v) t.workforce = v end)
   checkbox(input(ReadText(PAGE, 121), 3), t.selfSufficient, t.fullCycle and t.workforce, function(v) t.selfSufficient = v end)
@@ -3579,7 +3635,7 @@ function sab.DisplayPanel()
   if not sab.expanded then
     if sab.lastRun and idle then
       local status = head:addRow(true, {})
-      status[1]:setColSpan(3):createText(progressText, { halign = "left", minRowHeight = buttonHeight })
+      status[1]:setColSpan(3):createText(progressText, { halign = "left", minRowHeight = buttonHeight, wordwrap = true })
     end
     if idle then feeTable(frame, 2, head.properties.y + head:getVisibleHeight() + Helper.borderSize, buttonHeight) end
     frame:display()
@@ -3596,7 +3652,7 @@ function sab.DisplayPanel()
   -- the progress sits under the tabs; during a run the tab content is hidden so the map stays in view
   local status = frame:addTable(1, { tabOrder = 3, highlightMode = "off", reserveScrollBar = false, y = contentY })
   local prow = status:addRow(true, {})
-  prow[1]:createText(progressText, { halign = "left", minRowHeight = buttonHeight })
+  prow[1]:createText(progressText, { halign = "left", minRowHeight = buttonHeight, wordwrap = true })
   if not idle then
     prow = status:addRow(true, {})
     prow[1]:createStatusBar({ current = progressDone, start = progressDone, max = progressTotal, cellBGColor = Color["row_background"],
@@ -3636,9 +3692,9 @@ function sab.DisplayPanel()
   local offer = sab.run and sab.run.phase == "confirm" and sab.run.offer
   if offer then
     row = btable:addRow(true, {})
-    -- Continue (docks left out) or Buy licence; the offer table is the same across both questions
-    row[1]:setColSpan(2):createButton({ height = buttonHeight, active = function() return offer.noRoom ~= nil or GetPlayerMoney() >= offer.price end })
-        :setText(ReadText(1001, offer.noRoom and 9235 or 9233), { halign = "center" })
+    -- Continue (docks left out, a larger plot) or Buy licence; the offer table is the same across both questions
+    row[1]:setColSpan(2):createButton({ height = buttonHeight, active = function() return offer.noRoom ~= nil or offer.large ~= nil or GetPlayerMoney() >= offer.price end })
+        :setText(ReadText(1001, (offer.noRoom or offer.large) and 9235 or 9233), { halign = "center" })
     row[1].handlers.onClick = function() sab.AnswerPlot(true) end
     row[3]:setColSpan(2):createButton({ height = buttonHeight }):setText(ReadText(1001, 64), { halign = "center" })
     row[3].handlers.onClick = function() sab.AnswerPlot(false) end

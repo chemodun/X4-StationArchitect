@@ -14,7 +14,7 @@ local abs, min, max, floor, ceil, huge, exp = math.abs, math.min, math.max, math
 -- one-ended ones by best fit, then small groups are cut out and rebuilt under a falling limit of connectors.
 -- case = { items = { { macro, count, turn } }, modules = { [macro] = { box = { c, h }, snaps = { { name, pos, dir } }, zones = { { min, max } }, connector } } };
 -- BUDGET: km3 of plot, TOTAL: work units, most: the plot limit in km, tick(done, total): called while it works, weights: overrides of P.
--- Returns the nodes in build order (nil: none) and the work done. Same input, same result.
+-- Returns the nodes in build order (nil: none), the work done and the plot it went for. Same input, same result.
 ---@async
 function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   local W = 0
@@ -266,8 +266,8 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     end
     bb[1], bb[2], bb[3], bb[4], bb[5], bb[6] = a, b, c, d, e, f
   end
-  -- plot shapes inside the budget, the ones with most room per surface first
-  local shapes, DX, DY, DZ = {}, 0, 0, 0
+  -- plot shapes inside the budget, the ones with most room per surface first; asked: the budget, or the least the longest modules need
+  local shapes, DX, DY, DZ, asked = {}, 0, 0, 0, BUDGET
   do
     local need = { 0, 0, 0 } -- the longest, middle and shortest side any module asks for
     for _, it in ipairs(case.items) do
@@ -279,6 +279,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       end
     end
     local B = max(BUDGET, need[1] * need[2] * need[3])
+    asked = B
     for a = need[1], most do
       for b = max(a, need[2]), most do
         local c = min(most, floor(B / (a * b) + 1e-9))
@@ -290,6 +291,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       return p[1] < q[1]
     end)
   end
+  if #shapes == 0 then return nil, W, asked end
   local function inPlot(a, b, c) return a <= DX and b <= DY and c <= DZ end
 
   -- does the body stand free? q = partner index (skipped), lim = partner overlap allowed
@@ -667,6 +669,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
 
   -- an arm of two connectors for a module that finds no place on one
   local function insertArm(it, tries)
+    if #conAll == 0 then return end
     for _ = 1, tries do
       local e = ends[ri(EN)]
       if e and e.turn <= it.turn then
@@ -1275,16 +1278,15 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     run(at - 1, 0.985)
   end
   best = best or spare
-  return best and best.l, W
+  return best and best.l, W, asked
 end
 -- *** the run ***
 
 direct.unitsPerModule, direct.unitsLeast, direct.unitsMost = 5e5, 2e7, 5e7
--- the plot asked for, as times the modules' own volume; a layout over plotAccept times that is given up for the grid's
+-- the plot asked for, as times the modules' own volume; a layout over plotAccept times that is the player's question
 direct.plotFill, direct.plotAccept = 4.2, 1.35
 
--- Whether a run takes this layout: the player's shape, or the eval override of it (grid.shape); new stations only.
-function direct.Wanted(run) return (sab.grid.shape or sab.stationShape) == "few" and run.fromEmpty and not run.plainLayout end
+function direct.Wanted(run) return run.layout == "few" end
 
 -- The game keeps a dock's lane free for some hundred metres only and says nothing of the berths that open to its sides: ships stay stuck
 -- between the modules there. A lane reaches laneReach metres out and is laneRoom wider to each side, and the sides of a deck stay open for
@@ -1432,17 +1434,17 @@ local function emit(run, nodes)
   return crosses
 end
 
--- The layout over frames; without one that is worth its plot the run goes on as with the cube.
+-- The layout over frames; without one the run stops (run.noLayout), one that needs far more plot than asked for is a question (run.largePlot).
 ---@async
 local function layout(run)
   local case, volume = caseOf(run)
-  local nodes, units, km3
+  local nodes, units, asked
   if case then
     local limit, count = sab.plotLimit, #case.items
     local last, budget = 0, max(1, volume * direct.plotFill)
     local progress = { pack = 1, packs = 1, module = 0, modules = count }
     run.packProgress = progress
-    nodes, units = direct.Pack(
+    nodes, units, asked = direct.Pack(
       case,
       budget,
       max(direct.unitsLeast, min(direct.unitsMost, count * direct.unitsPerModule)),
@@ -1462,7 +1464,7 @@ local function layout(run)
       for i = 1, 3 do
         km[i] = ceil((b.max[i] - b.min[i] + 20) / 1000 - 0.001)
       end
-      km3 = km[1] * km[2] * km[3]
+      local km3 = km[1] * km[2] * km[3]
       sab.Debug(
         "few connectors: %d modules, %d connectors, plot %d x %d x %d = %d km3 (%.0f asked for), %.0f M units, %.1f s, %.0f MB of Lua",
         count,
@@ -1476,35 +1478,14 @@ local function layout(run)
         getElapsedTime() - run.started,
         collectgarbage("count") / 1024
       )
-      if km3 <= budget * direct.plotAccept then
-        run.direct = true
-        return
-      end
+      if km3 > max(budget, asked) * direct.plotAccept then run.largePlot = km end
+      return
     end
   end
-  sab.Debug("few connectors: %s, the cube layout instead", nodes and "the plot is too large" or "no layout")
-  run.plainLayout, run.packProgress = true, nil
-  run.items = run.bill
-  for it, fields in pairs(run.billFields) do
-    for k in pairs(it) do
-      it[k] = nil
-    end
-    for k, v in pairs(fields) do
-      it[k] = v
-    end
-  end
-  sab.FinishLayout(run)
+  run.noLayout = true
 end
 
 -- Pack in the background; grid.Step runs it.
 function direct.Start(run)
-  run.bill, run.billFields = run.items, {}
-  for _, it in ipairs(run.items) do
-    local fields = {}
-    for k, v in pairs(it) do
-      fields[k] = v
-    end
-    run.billFields[it] = fields
-  end
   run.packer, run.phase = coroutine.create(layout), "pack"
 end
