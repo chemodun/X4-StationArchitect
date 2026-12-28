@@ -469,9 +469,12 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     end
     return true
   end
+  -- a deck offers nothing further: it hangs on its one connection, as the root on its first
   local function addEnds(n)
+    local deck = n.pose.m.deck
+    if deck and n.par then return end
     for k, s in ipairs(n.pose.s) do
-      if not n.used[k] then
+      if not n.used[k] and not (deck and k > 1) then
         EN = EN + 1
         ends[EN] = { n = n, k = k, x = n.x + s.x, y = n.y + s.y, z = n.z + s.z, b = s.pb, ok = probeFree(n, k), turn = n.turn }
       end
