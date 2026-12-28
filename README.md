@@ -74,7 +74,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
    - **Workforce race**: the race of the habitats' workforce, and so of what it eats. The list holds the races of your habitat blueprints.
    - **Storage, hours of flow**: how many hours of each ware's flow the storage holds, 1 to 24, 4 by default. Each ware gets one module of the smallest size that holds it, several only of the largest size. On an existing station the storage it has to spare is filled first, and only the rest gets new modules.
    - **Keep storage hours for later stations**: ticking it saves the **Storage, hours of flow** value, and while it is ticked every change of the slider is saved too. Later plans start from the saved value with the box ticked. Unticking it stops the saving; the slider and the saved value stay as they are.
-3. **Docking** has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again, unless the room around the station cuts both sliders. On an existing station they show without a target too, sized for the station's own trade; a small station with one short pier is offered up to three. The faces around the station take only so many: once the panel has checked them (a moment after a change, a few seconds on a very large station), a slider stops at what fits, and a line under the sliders tells how many fit of what the trade needs. While that check runs, a bar above the buttons shows its progress and **Run** waits for it.
+3. **Docking** has one slider for dock areas and one for piers, from what the station has up to what the planned trade needs. Both start at the top; a lowered one scales along when the target changes, and back at the top it follows the need again, unless the room around the station cuts both sliders. On an existing station they show without a target too, sized for the station's own trade; a small station with one short pier is offered up to three, more with a larger trade. The faces around the station take only so many: once the panel has checked them (a moment after a change, a few seconds on a very large station), a slider stops at what fits, and a line under the sliders tells how many fit of what the trade needs. While that check runs, a bar above the buttons shows its progress and **Run** waits for it.
 4. Check the preview: the planned modules, each ware's net per hour now and planned, the workforce and trade line, and any warning. On an existing station a line under the planned modules names the shortfalls the plan covers: wares the station makes that run short (under **Full cycle** also the wares it uses) and missing housing.
 5. A production module planned for anything but a target (an intermediate ware, the habitats' food, a shortfall, a ware your ships use) has a box in the planned modules, ticked. Untick it when the station should buy that ware instead: the module is not built, its row stays with the count it would take, and the plan is made again around the bought ware, its storage and docks included. The modules that only fed it go with it. The modules of the targets themselves have no box; their sliders set them.
 
@@ -182,7 +182,7 @@ In the game's Extension Options, the Station Architect page has five settings:
 
 ## Changelog
 
-### [2.00] - 2026-12-??
+### [2.00] - 2026-12-28
 
 - Added
   - Option "Station shape": **Cube** (new default), **Small plot** or **Long** (the shape until now)
