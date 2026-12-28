@@ -951,6 +951,26 @@ function plot.change(box, shrink, quiet)
   return pos, neg, change, faces, over
 end
 
+-- The faces f (steps) with each part of a km moved out to a whole one where the limit allows; returned as plot.change does.
+function plot.whole(f)
+  local have, limits = plot.extents(), plot.limits()
+  local pos, neg, change = { x = 0, y = 0, z = 0 }, { x = 0, y = 0, z = 0 }, false
+  local faces = { pos = {}, neg = {} }
+  for i, axis in ipairs(AXES) do
+    local p, n = f.pos[i], f.neg[i]
+    if math.ceil(p) + n <= limits[i] then p = math.ceil(p) end
+    if p + math.ceil(n) <= limits[i] then n = math.ceil(n) end
+    pos[axis], neg[axis] = p * PLOT_STEP - have.pos[i], n * PLOT_STEP - have.neg[i]
+    if math.abs(pos[axis]) > 1 or math.abs(neg[axis]) > 1 then change = true end
+    faces.pos[i], faces.neg[i] = p, n
+  end
+  return pos, neg, change, faces
+end
+
+function plot.sizeOf(f)
+  return { x = (f.pos[1] + f.neg[1]) * PLOT_STEP, y = (f.pos[2] + f.neg[2]) * PLOT_STEP, z = (f.pos[3] + f.neg[3]) * PLOT_STEP }
+end
+
 -- The whole-km faces the plot grows to for box (station frame), capped; uncapped: steps per axis before the cap.
 function sab.PlotFaces(box)
   return select(4, plot.change(box, false, true))
@@ -1062,16 +1082,14 @@ function plot.shrinkGrowth(why, box)
   if plot.sameFaces(rec.after, rec.before) then sab.plotGrowth = nil end
 end
 
-function sab.FitPlot(box, shrink)
-  local menu = sab.menu
-  local pos, neg, change = plot.change(box, shrink)
-  if not change then return false end
-  local have = plot.extents()
+-- The plot's faces moved by pos and neg (metres per axis); growing: a run's growth, undone when no plan needs it.
+function plot.move(pos, neg, growing)
+  local menu, have = sab.menu, plot.extents()
   if not C.ExtendBuildPlot(menu.container, pos, neg, true) then
     sab.Debug("plot change refused: +%.0f %.0f %.0f / -%.0f %.0f %.0f m", pos.x, pos.y, pos.z, neg.x, neg.y, neg.z)
     return false
   end
-  plot.noteChange(have, sab.run ~= nil and not shrink)
+  plot.noteChange(have, growing)
   plot.redraw()
   if plot.isFree(GetComponentData(menu.container, "sectorid")) then
     C.PayBuildPlotSize(menu.container, C.GetBuildPlotSize(menu.container), C.GetBuildPlotCenterOffset(menu.container))
@@ -1083,10 +1101,29 @@ function sab.FitPlot(box, shrink)
   return true
 end
 
--- The licence still to pay for the plot as it is now (vanilla's plot menu price).
-function plot.price(sector)
-  local menu = sab.menu
-  local size, buf = C.GetBuildPlotSize(menu.container), ffi.new(BOOL1, 0)
+function sab.FitPlot(box, shrink)
+  local pos, neg, change = plot.change(box, shrink)
+  return change and plot.move(pos, neg, sab.run ~= nil and not shrink)
+end
+
+-- The plot after a placement on whole km; in a faction sector not where this alone would make a licence due.
+function plot.finish()
+  local have, f = plot.extents(), { pos = {}, neg = {} }
+  for i = 1, 3 do f.pos[i], f.neg[i] = plot.steps(have.pos[i]), plot.steps(have.neg[i]) end
+  local pos, neg, change, faces = plot.whole(f)
+  if not change then return end
+  local sector = ConvertIDTo64Bit(GetComponentData(sab.menu.container, "sectorid"))
+  if not plot.isFree(sector) and plot.price(sector) <= 0 and plot.price(sector, plot.sizeOf(faces)) > 0 then
+    sab.Debug("the plot keeps its half kilometres: whole ones would need a licence")
+    return
+  end
+  plot.move(pos, neg, true)
+end
+
+-- The licence still to pay for the plot (vanilla's plot menu price); size: metres per axis, nil for the plot as it is now.
+function plot.price(sector, size)
+  local menu, buf = sab.menu, ffi.new(BOOL1, 0)
+  size = size or C.GetBuildPlotSize(menu.container)
   local full = tonumber(C.GetBuildPlotPrice(sector, C.GetObjectPositionInSector(menu.container), size.x, size.y, size.z, "player"))
   return full - tonumber(C.GetBuildPlotPayment(menu.container, buf))
 end
@@ -1124,11 +1161,14 @@ function sab.OfferPlot(run)
   end
   local offer = { sector = sector, price = 0, noRoom = noRoom }
   if box and not plot.isFree(sector) then
-    local size = { x = (f.pos[1] + f.neg[1]) * PLOT_STEP, y = (f.pos[2] + f.neg[2]) * PLOT_STEP, z = (f.pos[3] + f.neg[3]) * PLOT_STEP }
-    -- the predicted plot, not the current one: plot.price reads the plot as it is
-    local buf = ffi.new(BOOL1, 0)
-    local full = tonumber(C.GetBuildPlotPrice(sector, C.GetObjectPositionInSector(menu.container), size.x, size.y, size.z, "player"))
-    local price = full - tonumber(C.GetBuildPlotPayment(menu.container, buf))
+    local size = plot.sizeOf(f)
+    local price = plot.price(sector, size)
+    -- one licence for the plot as plot.finish leaves it
+    if price > 0 then
+      pos, neg, change, f = plot.whole(f)
+      size = plot.sizeOf(f)
+      price = plot.price(sector, size)
+    end
     local e = plot.extents()
     sab.Debug("plot after the pack: %.0f x %.0f x %.0f km, licence %d Cr to pay; plot now x +%.1f -%.1f, y +%.1f -%.1f, z +%.1f -%.1f km, layout x %.1f..%.1f, y %.1f..%.1f, z %.1f..%.1f km",
       size.x / 1000, size.y / 1000, size.z / 1000, price, e.pos[1] / 1000, e.neg[1] / 1000, e.pos[2] / 1000, e.neg[2] / 1000, e.pos[3] / 1000, e.neg[3] / 1000,
@@ -2280,10 +2320,11 @@ function sab.StopRun(reason, failed)
   local now = getElapsedTime()
   sab.Debug("run times: probe %.1f s, pack %.1f s, placement %.1f s in %d frames, %d of them in %d editor searches", run.probed - run.started,
     run.packed and run.packed - run.probed or 0, run.placing and now - run.placing or 0, run.frames, run.searchFrames, run.searches)
-  -- a plan this run started from nothing gets a plot fitted to it on each side
-  if run.fromEmpty and run.placed > 0 then
-    local box = sab.PlanBox()
+  if run.placed > 0 then
+    -- a plan this run started from nothing gets a plot fitted to it on each side
+    local box = run.fromEmpty and sab.PlanBox()
     if box then sab.FitPlot(box, true) end
+    plot.finish()
   end
   plot.flush()
   sab.lastRun = { placed = run.placed, failed = run.failed, error = failed or nil, skipped = (run.skipped or 0) > 0 and run.skipped or nil }
@@ -3983,7 +4024,9 @@ local function watchList(menu)
   x, y = x + Helper.viewWidth / 2 - bar.offsetX, Helper.viewHeight / 2 - y - bar.offsetY
   -- vanilla shows at most 20 and scrolls the rest
   local options, width = math.min(C.GetNumDropDownOptions(list), 20), C.GetDropDownOptionWidth(list)
-  if x >= bar.nameWidth and x <= (width > 0 and bar.nameWidth + Helper.borderSize + width or bar.width) and y >= 0 and y <= (options + 1) * (bar.height + 2 * Helper.borderSize) then
+  -- the list's title cell: in the loadout editor over six columns, and wider than the list once a loadout is saved
+  local cell = bar.dropdownWidth + (menu.loadoutMode and 5 * (bar.height + Helper.borderSize) or 0)
+  if x >= bar.nameWidth and x <= (width > 0 and bar.nameWidth + Helper.borderSize + math.max(width, cell) or bar.width) and y >= 0 and y <= (options + 1) * (bar.height + 2 * Helper.borderSize) then
     sab.listOpen = "mouse"
     return
   end
@@ -4115,13 +4158,24 @@ local function hookMenu()
   end
 end
 
+local PAIRED = { posX = "negX", negX = "posX", posY = "negY", negY = "posY", posZ = "negZ", negZ = "posZ" }
+
+-- The end of a slider: its size now where the opposite side alone is past the limit, vanilla offers that side's size again there.
+local function sliderEnd(menu, slider, value, most)
+  local data, pair = menu.plotData, PAIRED[slider.dimension]
+  local other = data and data.dimensions and pair and data.dimensions[pair]
+  if other and other > plot.vanillaLimit() and most == other then return value end
+  return math.max(most, value)
+end
+
 -- The plot sliders of the game's menus end at its limit: on a larger plot they would start past their end, which breaks
 -- the menu. There they reach to the size as it is, and down to the station: vanilla had cut that end to the limit too.
 local function fitSlider(menu, slider, scale, least, most)
   if type(scale.start) ~= "number" or type(scale[most]) ~= "number" then return end
   if scale.max < scale.start then scale.max = scale.start end
-  if scale.start <= scale[most] then return end
-  scale[most] = scale.start
+  local cut = scale.start > scale[most]
+  scale[most] = sliderEnd(menu, slider, scale.start, scale[most])
+  if not cut then return end
   local data = menu.plotData
   local reach = data and data.permanent and data.minimumdimensions and data.minimumdimensions[slider.dimension] or 0
   scale[least] = math.max(scale[least] or 0, math.min(reach, scale.start))
@@ -4148,7 +4202,12 @@ local function hookPlotSliders(menu, create)
     end
   end
   wrap("updatePlotSliders", through("setSliderCellValue", function(set)
-    return function(tableobj, row, col, value, most) return set(tableobj, row, col, value, most and math.max(most, value)) end
+    -- one call per slider, in their order
+    local i = 0
+    return function(tableobj, row, col, value, most)
+      i = i + 1
+      return set(tableobj, row, col, value, most and sliderEnd(menu, menu.plotsliders[i], value, most))
+    end
   end))
   -- 8.00 only
   wrap("updatePlotWidgets", through("createSliderCell", function(make)
