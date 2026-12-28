@@ -2335,11 +2335,11 @@ function sab.StopLayout(reason, result, failed)
   sab.lastRun, sab.panelDirty = result, true
 end
 
--- the names of the layouts the run did not take
+-- the names of the layouts the run did not take; without a six-armed connector (run.kit) only few connectors is one
 function sab.OtherLayouts(run)
   local names = {}
   for _, l in ipairs(sab.Layouts(run.fromEmpty, run.layout)) do
-    if not run.noKit or l.id == "few" then names[#names + 1] = l.name end
+    if run.kit or l.id == "few" then names[#names + 1] = l.name end
   end
   return table.concat(names, ", ")
 end
