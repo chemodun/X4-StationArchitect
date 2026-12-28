@@ -1135,7 +1135,8 @@ function sab.OfferPlot(run)
   local menu, box = sab.menu, run.plotBox
   local sector = ConvertIDTo64Bit(GetComponentData(menu.container, "sectorid"))
   local pos, neg, change, f, over
-  if box then pos, neg, change, f, over = plot.change(box, false, true) end
+  -- a new station's plot is fitted to it at the end of the run
+  if box then pos, neg, change, f, over = plot.change(box, run.fromEmpty, true) end
   -- a layout past the plot cap would leave modules outside: nothing is placed
   if over then
     sab.StopRun(string.format("the layout needs %.1f km, above the plot cap of %.1f km", over.need, over.limit))
