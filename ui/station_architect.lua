@@ -26,7 +26,10 @@ ffi.cdef [[
   void GenerateModuleLoadout(UILoadout* result, UniverseID holomapid, size_t cp_idx, UniverseID defensibleid, float level);
   void GenerateModuleLoadoutCounts(UILoadoutCounts* result, UniverseID holomapid, size_t cp_idx, UniverseID defensibleid, float level);
   uint32_t GetAllRaces(RaceInfo* result, uint32_t resultlen);
+  int64_t GetEstimatedBuildPrice(UniverseID containerid, const char* macroname);
   uint32_t GetNumAllRaces(void);
+  uint32_t GetNumWares(const char* tags, bool research, const char* licenceownerid, const char* exclusiontags);
+  uint32_t GetWares(const char** result, uint32_t resultlen, const char* tags, bool research, const char* licenceownerid, const char* exclusiontags);
   size_t GetNumBuildMapConstructionPlan(UniverseID holomapid, bool usestoredplan);
   size_t GetNumUpgradeSlots(UniverseID destructibleid, const char* macroname, const char* upgradetypename);
   UniverseID GetPlayerID(void);
@@ -119,16 +122,17 @@ end
 -- stations only.
 local LAYOUTS = { "cube", "box", "long", "few" }
 local LAYOUT_TEXT = { cube = 90011, box = 90012, long = 90013, few = 90015 }
+local LAYOUT_TIP = { cube = 90016, box = 90017, long = 90018, few = 90019 }
 function sab.Layout(empty)
   local layout = sab.grid.shape or sab.stationShape or "cube"
   return layout == "few" and not empty and "cube" or layout
 end
 
--- { id, name } of the layouts a new (empty) or standing station can take, without except
+-- { id, name, tip } of the layouts a new (empty) or standing station can take, without except
 function sab.Layouts(empty, except)
   local list = {}
   for _, id in ipairs(LAYOUTS) do
-    if id ~= except and (empty or id ~= "few") then list[#list + 1] = { id = id, name = tostring(ReadText(1972092448, LAYOUT_TEXT[id])) } end
+    if id ~= except and (empty or id ~= "few") then list[#list + 1] = { id = id, name = tostring(ReadText(1972092448, LAYOUT_TEXT[id])), tip = tostring(ReadText(1972092448, LAYOUT_TIP[id])) } end
   end
   return list
 end
@@ -2315,7 +2319,8 @@ function sab.StopRun(reason, failed)
     plot.finish()
   end
   plot.flush()
-  sab.lastRun = { placed = run.placed, failed = run.failed, error = failed or nil, skipped = (run.skipped or 0) > 0 and run.skipped or nil }
+  sab.lastRun = { placed = run.placed, failed = run.failed, error = failed or nil, skipped = (run.skipped or 0) > 0 and run.skipped or nil,
+    stopped = reason ~= nil and reason ~= "finished" }
   -- the panel folds to its title and this result until expanded
   sab.expanded, sab.panelDirty = false, true
   sab.planRefresh = nil
@@ -2547,8 +2552,8 @@ sab.expanded = false
 -- count the rates were fitted to), rates: size -> { rate (ships per hour, nil until fitted), hours, max, set (the
 -- player moved it below its max) } }, the station's and the added ones in bayOrder, newBay the editor's. special:
 -- the special resource modules { macro, count }, newSpecial the editor's. Unset choices and the race are filled
--- from the catalogue on the first panel build (targetChoices). station: the station it was derived for. keepHours:
--- the Storage hours checkbox once clicked. exclude: macro -> true, producers the player unchecked in the plan list.
+-- from the catalogue on the first panel build (targetChoices). station: the station it was derived for, planKey: its
+-- plan then (sab.PlanKey). exclude: macro -> true, producers the player unchecked in the plan list.
 local function defaultTarget()
   return { goals = {}, new = {}, bays = {}, bayOrder = {}, special = {}, docks = {}, exclude = {}, fullCycle = false, workforce = true, selfSufficient = false, moduleRace = "any" }
 end
@@ -2566,14 +2571,24 @@ local SIZE_TEXTS = { xs = 52, s = 51, m = 50, l = 49, xl = 48 }
 -- storage per ware in hours of its flow; nil in a target takes the kept value, else the planner's default
 local MAX_STORAGE_HOURS = 24
 
--- the Storage hours kept for later stations (config storageHours); nil when none is kept
+-- the option's Storage hours (config storageHours); nil before the options are written
 local function keptStorageHours()
   local h = tonumber(sab.cfg.storageHours)
   return h and math.max(1, math.min(MAX_STORAGE_HOURS, math.floor(h))) or nil
 end
 
+-- The station's plan as one string: the form keeps the player's targets while it stays the same.
+function sab.PlanKey()
+  if not sab.menu or sab.menu.holomap == 0 then return nil end
+  local parts = {}
+  for i, e in ipairs(sab.ReadPlan()) do
+    parts[i] = string.format("%s %.0f %.0f %.0f", e.macro, e.offset.x, e.offset.y, e.offset.z)
+  end
+  return table.concat(parts, "|")
+end
+
 function sab.ResetTarget()
-  sab.target = defaultTarget()
+  sab.target, sab.lastRun = defaultTarget(), nil
   sab.panelDirty = true
 end
 
@@ -2596,7 +2611,7 @@ sab.lastSpot = nil
 sab.dialog = nil
 sab.pendingTarget = nil
 
-local function option(id, text) return { id = id, text = tostring(text), icon = "", displayremoveoption = false } end
+local function option(id, text, tip) return { id = id, text = tostring(text), icon = "", displayremoveoption = false, mouseovertext = tip } end
 
 local function sortedByText(options)
   table.sort(options, function(a, b) return a.text < b.text end)
@@ -2717,11 +2732,20 @@ local function targetChoices(cat, ctx)
   new.ware, new.group = c and c.ware, c and c.group
 
   stationBays(t, cat, ctx)
-  local bays = {}
+  local bays, rank = {}, {}
   for _, e in ipairs(cat.build) do
-    if not t.bays[e.macro] then bays[#bays + 1] = option(e.macro, e.name) end
+    if not t.bays[e.macro] then
+      bays[#bays + 1] = option(e.macro, e.name)
+      -- fabrication before maintenance, each from the smallest ships up, a kind without known sizes last
+      local builds = e.builds and #e.builds > 0
+      local first = sortedSizes(builds and e.builds or e.supplies)[1]
+      rank[e.macro] = (builds and 0 or first and 1000 or 2000) - (SIZE_TEXTS[first] or 0)
+    end
   end
-  sortedByText(bays)
+  table.sort(bays, function(a, b)
+    if rank[a.id] ~= rank[b.id] then return rank[a.id] < rank[b.id] end
+    return a.text < b.text
+  end)
   if not (t.newBay and cat.byMacro[t.newBay] and not t.bays[t.newBay]) then t.newBay = bays[1] and bays[1].id end
   return { wares = free, goalOf = goalOf, specials = specials, races = races, moduleRaces = moduleRaces, bays = bays }
 end
@@ -2751,13 +2775,13 @@ local function goalHave(ctx, ware, group)
 end
 
 -- The form's target: derived from the panel's station when the panel first shows on it, again once the build
--- menu has loaded the station's plan and on every expand; the empty one on a spot or after Reset without a station.
+-- menu has loaded the station's plan and on an expand after the plan changed; the empty one on a spot or after Reset without a station.
 local function formTarget(ctx)
   local t = sab.target
   local planRead = ctx.station ~= nil and sab.menu.holomap ~= 0
   if t.station == ctx.station and (t.planRead or not planRead) then return t end
   t = defaultTarget()
-  t.station, t.planRead = ctx.station, planRead
+  t.station, t.planRead, t.planKey = ctx.station, planRead, planRead and sab.PlanKey() or nil
   if ctx.station then
     local d = sab.planner.Derive(ctx.station, ctx.set)
     t.goals, t.special = d.goals, d.special
@@ -2937,6 +2961,18 @@ local function withOthers(text, others)
   return text .. ". " .. string.format(tostring(ReadText(PAGE, 175)), others)
 end
 
+-- A run's result with what is left to do; a confirmed or cancelled plan needs nothing more.
+local function placedText(last)
+  local line = string.format(tostring(ReadText(PAGE, last.stopped and 182 or 179)), last.placed)
+  if last.failed > 0 then line = line .. ", " .. string.format(tostring(ReadText(PAGE, 180)), last.failed) end
+  if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
+  if last.placed > 0 and sab.menu.haschanges then
+    line = line .. ". " .. string.format(tostring(ReadText(PAGE, 181)), tostring(ReadText(1001, 7919)))
+    if last.stopped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 183)), tostring(ReadText(1001, 7918))) end
+  end
+  return line
+end
+
 local function resultText(last)
   if last.declined then return ReadText(PAGE, 143) end
   if last.noLayout then return ReadText(PAGE, last.noKit and 178 or 174) end
@@ -2944,15 +2980,23 @@ local function resultText(last)
   if last.failedTwice then return string.format(tostring(ReadText(PAGE, 163)), last.failedTwice) end
   if last.tooLarge then return string.format(tostring(ReadText(PAGE, 147)), last.tooLarge, plot.kmText(last.limit)) end
   if last.noRoom then return string.format(tostring(ReadText(PAGE, 164)), last.noRoom[1], last.noRoom[2], plot.limitText()) end
-  local line = string.format(tostring(ReadText(PAGE, last.error and 167 or last.changed and 154 or 107)), last.placed, last.failed)
+  if not (last.error or last.changed) then return last.stopped and last.placed == 0 and ReadText(PAGE, 211) or placedText(last) end
+  local line = string.format(tostring(ReadText(PAGE, last.error and 167 or 154)), last.placed, last.failed)
   if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
   return line
+end
+
+-- a result the player has to act on: another layout, a larger plot, a look at the log
+local function isWarning(last)
+  return last ~= nil and (last.others ~= nil or last.error ~= nil or last.changed ~= nil or last.tooLarge ~= nil or last.noRoom ~= nil or last.failed > 0)
 end
 
 local function progressText()
   local run = sab.run
   if run then
-    return string.format(tostring(ReadText(PAGE, 135)), run.n, run.n + math.max(0, #run.items - run.next + 1), run.failed)
+    if run.phase == "pack" then return ReadText(PAGE, 189) end
+    local text = string.format(tostring(ReadText(PAGE, run.gridRoute and 190 or 191)), run.n, run.n + math.max(0, #run.items - run.next + 1))
+    return run.failed > 0 and text .. ", " .. string.format(tostring(ReadText(PAGE, 180)), run.failed) or text
   end
   if not sab.Editor() then return ReadText(PAGE, 108) end
   if not macroDataOk() then return ReadText(PAGE, 153) end
@@ -2960,12 +3004,28 @@ local function progressText()
   return last and withOthers(resultText(last), last.others) or ""
 end
 
+-- why Run is off on a form: nothing chosen yet, or nothing above what the station has; nil when the plan adds something
+local function idleHint(form, plan)
+  if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or nil end
+  if plan == nil or plan.adds then return nil end
+  local t = sab.target
+  if #t.goals == 0 and #t.bayOrder == 0 and #t.special == 0 then return ReadText(PAGE, form == "ships" and 186 or 185) end
+  return ReadText(PAGE, 188)
+end
+
 -- the item in work and how far its candidate list is; the plot offer while it waits
 local function progressDetail()
   local run = sab.run
   local o = run and run.phase == "confirm" and run.offer
-  if o and o.noRoom then return withOthers(string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], plot.limitText()), sab.OtherLayouts(run)) end
-  if o and o.large then return withOthers(string.format(tostring(ReadText(PAGE, 176)), o.large[1], o.large[2], o.large[3]), sab.OtherLayouts(run)) end
+  if o and o.noRoom then return string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], plot.limitText()) end
+  if o and o.large then
+    local text = string.format(tostring(ReadText(PAGE, 176)), o.large[1], o.large[2], o.large[3])
+    if o.price > 0 then
+      text = text .. " " .. string.format(tostring(ReadText(PAGE, 208)), ConvertMoneyString(o.price, false, true, 0, true) .. " " .. ReadText(1001, 101)) .. "."
+    end
+    local others = sab.OtherLayouts(run)
+    return others == "" and text or text .. " " .. string.format(tostring(ReadText(PAGE, 175)), others)
+  end
   if o then
     return string.format(tostring(ReadText(PAGE, 142)), plot.kmText(o.size.x / 1000), plot.kmText(o.size.y / 1000), plot.kmText(o.size.z / 1000),
       ConvertMoneyString(o.price, false, true, 0, true) .. " " .. ReadText(1001, 101))
@@ -2974,6 +3034,7 @@ local function progressDetail()
   if not item then return "" end
   local p = run.phase == "pack" and run.packProgress
   if p and p.dock then return string.format(tostring(ReadText(PAGE, 139)), p.dock, p.docks) end
+  if p and p.packs <= 1 then return string.format(tostring(ReadText(PAGE, 212)), p.module, p.modules) end
   if p then return string.format(tostring(ReadText(PAGE, 136)), p.pack, p.packs, p.module, p.modules) end
   -- grid and pair items snap to a planned connection: no candidate list to count
   local name = GetMacroData(item.macro, "name")
@@ -3008,32 +3069,40 @@ local function progressTotal()
   return total
 end
 
--- Input rows of a 4-column form table; a change marks the owning frame dirty through `dirty`.
+-- Input rows of a 4-column form table; a change marks the owning frame dirty through `dirty`; tip: the tooltip of the label and its input.
 local function rowKit(ftable, idle, buttonHeight, dirty)
   local kit = {}
-  function kit.input(label, span)
+  function kit.input(label, span, tip)
     local row = ftable:addRow(true, {})
-    row[1]:setColSpan(span or 1):createText(label, { minRowHeight = buttonHeight })
+    row[1]:setColSpan(span or 1):createText(label, { minRowHeight = buttonHeight, mouseOverText = tip })
     return row
   end
-  function kit.dropdown(row, options, current, onChange, active)
-    row[2]:setColSpan(3):createDropDown(options, { startOption = current or "", height = buttonHeight, active = idle and #options > 0 and active ~= false })
+  -- span 2 leaves the last column to a checkbox
+  function kit.dropdown(row, options, current, onChange, active, tip, span)
+    row[2]:setColSpan(span or 3):createDropDown(options, { startOption = current or "", height = buttonHeight,
+      active = idle and #options > 0 and active ~= false, mouseOverText = tip })
     row[2].handlers.onDropDownConfirmed = function(_, id)
       if id ~= current then onChange(id); dirty() end
     end
   end
-  function kit.checkbox(row, checked, active, onChange)
-    row[4]:createCheckBox(checked, { height = buttonHeight, width = buttonHeight, active = idle and active })
+  -- a dropdown that shows its caption and adds what is picked
+  function kit.adder(row, options, caption, onPick, active, tip)
+    row[2]:setColSpan(3):createDropDown(options, { startOption = "", textOverride = caption, height = buttonHeight,
+      active = idle and #options > 0 and active ~= false, mouseOverText = tip })
+    row[2].handlers.onDropDownConfirmed = function(_, id) onPick(id); dirty() end
+  end
+  function kit.checkbox(row, checked, active, onChange, tip)
+    row[4]:createCheckBox(checked, { height = buttonHeight, width = buttonHeight, active = idle and active, mouseOverText = tip })
     row[4].handlers.onClick = function(_, value) onChange(value); dirty() end
   end
   return kit
 end
 
 -- A 4-column form table: label, wide input, a narrow column, a checkbox column; scrolls above maxHeight, `reserve`
--- keeps room for the scroll bar so it never cuts the last column.
-local function formTable(frame, tabOrder, y, buttonHeight, maxHeight, reserve)
+-- keeps room for the scroll bar so it never cuts the last column; label: the first column's share in percent.
+local function formTable(frame, tabOrder, y, buttonHeight, maxHeight, reserve, label)
   local ftable = frame:addTable(4, { tabOrder = tabOrder, highlightMode = "off", reserveScrollBar = reserve == true, y = y, maxVisibleHeight = maxHeight })
-  ftable:setColWidthPercent(1, 30)
+  ftable:setColWidthPercent(1, label or 30)
   ftable:setColWidth(3, Helper.scaleX(50), false)
   ftable:setColWidth(4, Helper.scaleY(buttonHeight), false)
   return ftable
@@ -3067,11 +3136,12 @@ end
 local function feeTable(frame, tabOrder, y, buttonHeight)
   local fee = sab.PlotFee()
   if not fee then return y end
+  local poor = GetPlayerMoney() < fee and ReadText(1026, 3222) or nil
   local ftable = frame:addTable(2, { tabOrder = tabOrder, highlightMode = "off", reserveScrollBar = false, y = y })
   local row = ftable:addRow(true, {})
   row[1]:createText(ReadText(PAGE, 166) .. ReadText(1001, 120) .. " " .. ConvertMoneyString(fee, false, true, 0, true) .. " " .. ReadText(1001, 101),
     { halign = "left", minRowHeight = buttonHeight })
-  row[2]:createButton({ height = buttonHeight, active = function() return GetPlayerMoney() >= fee end }):setText(ReadText(1001, 9233), { halign = "center" })
+  row[2]:createButton({ height = buttonHeight, active = function() return GetPlayerMoney() >= fee end, mouseOverText = poor }):setText(ReadText(1001, 9233), { halign = "center" })
   row[2].handlers.onClick = sab.BuyPlot
   return ftable.properties.y + ftable:getVisibleHeight() + Helper.borderSize
 end
@@ -3110,87 +3180,62 @@ local function goalText(g, ok, plan, ctx, cat, race)
     string.format("%+d", math.floor(planned + 0.5)))
 end
 
--- A section of modules by count from y down: its header, the editor with its Add button while a module is left
--- to add, one slider row per module from the station's count up to `max` more (released there it is removed).
--- sec = { list, options, new (the editor's macro, get and set), header, add, release (text ids), max,
--- text(module, entry) }. Returns the next tab order and y.
-local function countSection(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, cat, sec)
-  if #sec.options == 0 and #sec.list == 0 then return tabOrder, y end
-  -- sec.active false greys the whole section out
-  local live = idle and sec.active ~= false
-  local xtable = formTable(frame, tabOrder, y, buttonHeight)
-  local header = xtable:addRow(false, {})
-  local props = Helper.subHeaderTextProperties
-  if sec.active == false then
-    props = {}
-    for k, v in pairs(Helper.subHeaderTextProperties) do props[k] = v end
-    props.color = Color["text_inactive"]
-  end
-  header[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, sec.header)), #sec.list), props)
-  local row
-  if #sec.options > 0 then
-    row = xtable:addRow(true, {})
-    row[1]:setColSpan(4):createDropDown(sec.options, { startOption = sec.new() or "", height = buttonHeight, active = live })
-    row[1].handlers.onDropDownConfirmed = function(_, id)
-      if id ~= sec.new() then sec.new(id); dirty() end
-    end
-    row = xtable:addRow(true, {})
-    row[1]:setColSpan(4):createButton({ height = buttonHeight, active = live and sec.new() ~= nil }):setText(ReadText(PAGE, sec.add), { halign = "center" })
-    row[1].handlers.onClick = function()
-      table.insert(sec.list, { macro = sec.new(), count = sab.planner.ModuleCount(ctx.station, sec.new()) + 1 })
-      dirty()
-    end
-  end
-  for _, s in ipairs(sec.list) do
+-- The special resource modules in the settings table: one row to add a kind, then per kind a slider from the station's count up to
+-- MAX_SPECIAL more (released at the lowest value it is removed), its text the total output. Active under full cycle only: they feed
+-- converters of goal and ship wares.
+local function specialRows(ftable, kit, idle, buttonHeight, ctx, dirty, cat, t, options)
+  if #options == 0 and #t.special == 0 then return end
+  local tip = ReadText(PAGE, 197)
+  kit.adder(kit.input(ReadText(PAGE, 155), nil, tip), options, ReadText(PAGE, 156), function(id)
+    table.insert(t.special, { macro = id, count = sab.planner.ModuleCount(ctx.station, id) + 1 })
+  end, t.fullCycle, tip)
+  for _, s in ipairs(t.special) do
     local e = cat.byMacro[s.macro] or { name = tostring(s.macro), products = {} }
     local low = sab.planner.ModuleCount(ctx.station, s.macro)
-    s.count = math.max(low, math.min(low + sec.max, s.count))
-    row = xtable:addRow(true, {})
-    row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = low, minSelect = low, max = low + sec.max,
-      start = s.count, step = 1, hideMaxValue = true, readOnly = not live, mouseOverText = ReadText(PAGE, sec.release) })
-        :setText(sec.text(s, e))
+    s.count = math.max(low, math.min(low + MAX_SPECIAL, s.count))
+    local outputs = {}
+    for _, p in ipairs(e.products or {}) do
+      outputs[#outputs + 1] = sab.planner.Ware(p.ware).name .. " " .. string.format(tostring(ReadText(PAGE, 123)), math.floor(p.rate * s.count + 0.5))
+    end
+    local row = ftable:addRow(true, {})
+    row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = low, minSelect = low, max = low + MAX_SPECIAL,
+      start = s.count, step = 1, hideMaxValue = true, readOnly = not (idle and t.fullCycle), mouseOverText = ReadText(PAGE, 157) })
+        :setText(e.name .. ": " .. table.concat(outputs, ", "))
     heldSlider(row[1])
     row[1].handlers.onSliderCellChanged = function(_, value) s.count = value end
     row[1].handlers.onSliderCellConfirm = function()
       if s.count <= low then
-        for j, h in ipairs(sec.list) do
-          if h == s then table.remove(sec.list, j); break end
+        for j, h in ipairs(t.special) do
+          if h == s then table.remove(t.special, j); break end
         end
       end
       dirty()
     end
   end
-  return tabOrder + 1, xtable.properties.y + xtable:getVisibleHeight() + Helper.borderSize
 end
 
--- The Ships form from y down: under the Build Modules header the editor of the next bay kind with its Add button,
+-- A slider's name with what the station has of it.
+local function withPresent(name, have)
+  return have == 0 and tostring(name) or string.format(tostring(ReadText(PAGE, 159)), name, have)
+end
+
+-- The Ships form from y down: the row that adds a bay kind,
 -- then per bay kind the station has or the player added a slider of its bays (from the station's count up to
 -- MAX_BAYS more; an added kind released at the lowest value is removed), under a fabrication bay per ship size it
 -- builds a slider of ships per hour up to what those bays build, under a maintenance bay one of resupplies per hour
--- per size it supplies (fitShipRates). The bay rows scroll past MAX_GOAL_ROWS; key, tables and tops as in
+-- per size it supplies (fitShipRates). The bay rows scroll past maxRows; key, tables and tops as in
 -- addTargetTables.
-local function addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t, cat, choices, ok, plan, key, tables, tops)
+local function addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t, cat, choices, ok, plan, key, tables, tops, maxRows)
   if #choices.bays == 0 and #t.bayOrder == 0 then return tabOrder, y end
   local etable = formTable(frame, tabOrder, y, buttonHeight)
   tabOrder = tabOrder + 1
-  local header = etable:addRow(false, {})
-  header[1]:setColSpan(4):createText(ReadText(1001, 2439) .. ReadText(1001, 120) .. " " .. #t.bayOrder, Helper.subHeaderTextProperties)
+  local kit = rowKit(etable, idle, buttonHeight, dirty)
+  kit.adder(kit.input(ReadText(1001, 2439)), choices.bays, ReadText(PAGE, 156), function(id)
+    t.bays[id] = { count = baysOf(ctx, id) + 1, rates = {} }
+    t.bayOrder[#t.bayOrder + 1] = id
+    sab.baysToEnd = key
+  end)
   local row
-  if #choices.bays > 0 then
-    row = etable:addRow(true, {})
-    row[1]:setColSpan(4):createDropDown(choices.bays, { startOption = t.newBay or "", height = buttonHeight, active = idle })
-    row[1].handlers.onDropDownConfirmed = function(_, id)
-      if id ~= t.newBay then t.newBay = id; dirty() end
-    end
-    row = etable:addRow(true, {})
-    row[1]:setColSpan(4):createButton({ height = buttonHeight, active = idle and t.newBay ~= nil }):setText(ReadText(PAGE, 156), { halign = "center" })
-    row[1].handlers.onClick = function()
-      t.bays[t.newBay] = { count = baysOf(ctx, t.newBay) + 1, rates = {} }
-      t.bayOrder[#t.bayOrder + 1] = t.newBay
-      sab.baysToEnd = key
-      dirty()
-    end
-  end
   y = etable.properties.y + etable:getVisibleHeight() + Helper.borderSize
   if #t.bayOrder == 0 then return tabOrder, y end
 
@@ -3204,7 +3249,7 @@ local function addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t
     end
     sizesOf[macro], rows = list, rows + #list
   end
-  local stable = formTable(frame, tabOrder, y, buttonHeight, MAX_GOAL_ROWS * (Helper.scaleY(buttonHeight) + Helper.borderSize), rows > MAX_GOAL_ROWS)
+  local stable = formTable(frame, tabOrder, y, buttonHeight, maxRows * (Helper.scaleY(buttonHeight) + Helper.borderSize), rows > maxRows)
   tabOrder = tabOrder + 1
   for _, macro in ipairs(t.bayOrder) do
     local b, e, have = t.bays[macro], cat.byMacro[macro], baysOf(ctx, macro)
@@ -3212,7 +3257,7 @@ local function addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t
     row = stable:addRow(true, {})
     row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = have, minSelect = have, max = have + MAX_BAYS,
       start = b.count, step = 1, hideMaxValue = true, readOnly = not idle, mouseOverText = have == 0 and ReadText(PAGE, 157) or nil })
-        :setText(string.format(tostring(ReadText(PAGE, 159)), e and e.name or macro, have))
+        :setText(withPresent(e and e.name or macro, have))
     heldSlider(row[1])
     row[1].handlers.onSliderCellChanged = function(_, value) b.count = value end
     row[1].handlers.onSliderCellConfirm = function()
@@ -3240,7 +3285,7 @@ local function addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t
   -- a kind just added shows at the bottom
   if sab.baysToEnd == key then
     sab.baysToEnd = nil
-    stable:setTopRow(math.max(1, rows - MAX_GOAL_ROWS + 1))
+    stable:setTopRow(math.max(1, rows - maxRows + 1))
   elseif tops.bays then
     stable:setTopRow(tops.bays)
   end
@@ -3285,19 +3330,13 @@ function sab.LogPanelPlan(ctx, plan)
   sab.Debug("%s", line)
 end
 
--- The target form from y down: the Wares form (the editor of the next ware goal with its Add button, the added
--- goals under their header, one slider row each, its value the count from the station's own up, released there it
--- is removed; scrolls past MAX_GOAL_ROWS) or the Ships form (addShipRows, alike); the special resource modules, the
--- shared settings and `extraRows(kit)` (never scroll), the planned bill and balance (scroll down to `bottom`).
--- key names the form for its scroll positions, form is "wares" or "ships". Returns the plan (nil when the planner
--- fails), the next tab order and the y below the tables.
-local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, ctx, dirty, extraRows, key, form)
-  local t = formTarget(ctx)
-  local cat = sab.planner.Catalogue(ctx.set, true)
-  local choices = targetChoices(cat, ctx)
+-- The target of a form, its choice lists and its plan; key "panel" or "dialog". plan is the error text when not ok.
+local function prepareTarget(ctx, key)
+  local form = { t = formTarget(ctx), cat = sab.planner.Catalogue(ctx.set, true) }
+  form.choices = targetChoices(form.cat, ctx)
   local spec = sab.TargetSpec(ctx)
   local ok, plan = pcall(sab.planner.Plan, spec)
-  if (key == "panel" or key == "dialog") and type(plan) == "table" then
+  if type(plan) == "table" then
     local rok, fresh = pcall(sab.RoomUpdate, ctx, spec, plan, key == "dialog")
     if not rok then
       sab.Error("dock room update failed: %s", tostring(fresh))
@@ -3307,39 +3346,194 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
       ok, plan = pcall(sab.planner.Plan, spec)
     end
   end
-  local docking = syncDocks(t, ok and plan or nil)
+  form.ok, form.plan = ok, plan
+  form.docking = syncDocks(form.t, ok and plan or nil)
+  if ok then
+    sab.planError = nil
+    sab.LogPanelPlan(ctx, plan)
+  elseif sab.planError ~= tostring(plan) then
+    sab.planError = tostring(plan)
+    sab.Error("no plan: %s", sab.planError)
+  end
+  return form
+end
+
+-- wares that are mined, never made by a module
+local minable
+local function isMinable(ware)
+  if not minable then
+    minable = {}
+    local n = C.GetNumWares("minable", false, "", "")
+    local buf = ffi.new("const char*[?]", n)
+    n = C.GetWares(buf, n, "minable", false, "", "")
+    for i = 0, tonumber(n) - 1 do minable[ffi.string(buf[i])] = true end
+  end
+  return minable[ware] == true
+end
+
+-- What a module's build wares cost: the game's estimate at the station's buy prices, without a station at the maximum prices a new one starts with.
+local function modulePrice(storage, macro)
+  if storage then return tonumber(C.GetEstimatedBuildPrice(storage, macro)) end
+  local ware, sum = GetMacroData(macro, "ware"), 0
+  for _, r in ipairs(ware and GetWareData(ware, "resources") or {}) do
+    sum = sum + r.amount * GetWareData(r.ware, "maxprice")
+  end
+  return sum
+end
+
+-- The least the bill costs to build: the layout's connection modules, equipment and a licence come on top. 0 when unknown.
+local function buildCost(ctx, bill)
+  local ok, cost = pcall(function()
+    local storage = ctx.station and sab.menu.buildstorage ~= 0 and sab.menu.buildstorage or nil
+    local sum = 0
+    for _, b in ipairs(bill) do
+      if not b.excluded then sum = sum + b.count * modulePrice(storage, b.macro) end
+    end
+    return sum
+  end)
+  return ok and cost or 0
+end
+sab.BuildCost = buildCost
+
+-- The preview's lines in one scrolling table under a fixed header with the number of modules and their cost: the warnings, the modules with their
+-- "make it" boxes, the workforce and the hourly balance. Returns the y below it.
+local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx, dirty, form, tables, tops)
+  local t, cat, plan = form.t, form.cat, form.plan
+  local ptable = formTable(frame, tabOrder, y, buttonHeight, height, true)
+  tables.planned = ptable
+  local bill, total = form.ok and sab.planner.Bill(plan, true) or {}, 0
+  for _, b in ipairs(bill) do total = total + (b.excluded and 0 or b.count) end
+  local header = ptable:addRow(false, { fixed = true })
+  header[1]:setColSpan(4):createText(total > 0 and string.format(tostring(ReadText(PAGE, 184)), total) or ReadText(PAGE, 122), Helper.subHeaderTextProperties)
+  local cost = buildCost(ctx, bill)
+  if cost > 0 then
+    local money = ConvertMoneyString(cost, false, true, 0, true) .. " " .. ReadText(1001, 101)
+    ptable:addRow(false, { fixed = true })[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 213)), money), { mouseOverText = ReadText(PAGE, 214) })
+  end
+  local function line(text, color)
+    ptable:addRow(true, {})[1]:setColSpan(4):createText(text, { color = color, wordwrap = true })
+  end
+  if not form.ok then
+    line(ReadText(PAGE, 125), Color["text_warning"])
+    return ptable.properties.y + ptable:getVisibleHeight() + Helper.borderSize
+  end
+
+  for _, warning in ipairs(plan.warnings) do line(warning, Color["text_warning"]) end
+  local mined, unknown = {}, {}
+  for _, w in ipairs(plan.imports) do
+    local list = isMinable(w) and mined or unknown
+    list[#list + 1] = sab.planner.Ware(w).name
+  end
+  table.sort(mined)
+  table.sort(unknown)
+  if #unknown > 0 then line(string.format(tostring(ReadText(PAGE, 207)), table.concat(unknown, ", ")), Color["text_warning"]) end
+  -- a producer of a non-goal ware can be unchecked: its ware is bought, its row stays with the count it would take
+  local optional = plan.optional or {}
+  local row
+  for _, b in ipairs(bill) do
+    row = ptable:addRow(true, {})
+    row[1]:createText(tostring(b.count) .. " x", { halign = "right" })
+    if optional[b.macro] or b.excluded then
+      local macro, tip = b.macro, ReadText(PAGE, 200)
+      row[2]:setColSpan(2):createText(cat.byMacro[macro].name, { mouseOverText = tip })
+      row[4]:createCheckBox(not t.exclude[macro], { height = Helper.standardTextHeight, width = Helper.standardTextHeight, active = idle, mouseOverText = tip })
+      row[4].handlers.onClick = function(_, checked)
+        t.exclude[macro] = (not checked) or nil
+        dirty()
+      end
+    else
+      row[2]:setColSpan(3):createText(cat.byMacro[b.macro].name, {})
+    end
+  end
+  if plan.lacks and plan.lacks.any then
+    local names = {}
+    for w in pairs(plan.lacks.wares) do names[#names + 1] = sab.planner.Ware(w).name end
+    table.sort(names)
+    if plan.lacks.workforce > 0 then names[#names + 1] = tostring(ReadText(PAGE, 120)) end
+    line(string.format(tostring(ReadText(PAGE, 146)), table.concat(names, ", ")))
+  end
+  if plan.adds then
+    local function m3(n) return ConvertIntegerString(math.floor(n), true, 0, true) end
+    line(string.format(tostring(ReadText(PAGE, 124)), plan.workforce, plan.workforceCapacity, math.floor(plan.workforceFraction * 100 + 0.5),
+      m3(plan.flow.import), m3(plan.flow.export)))
+  end
+  if #mined > 0 then line(string.format(tostring(ReadText(PAGE, 206)), table.concat(mined, ", "))) end
+  local wares = {}
+  -- processed wares (raw scrap) come by tug, never by trade
+  for w in pairs(plan.consumed) do
+    if math.abs((plan.produced[w] or 0) - plan.consumed[w]) >= 1 and not sab.planner.Ware(w).processed then wares[#wares + 1] = w end
+  end
+  table.sort(wares, function(a, b) return sab.planner.Ware(a).name < sab.planner.Ware(b).name end)
+  for _, w in ipairs(wares) do
+    row = ptable:addRow(true, {})
+    row[1]:setColSpan(2):createText(sab.planner.Ware(w).name, {})
+    row[3]:setColSpan(2):createText(string.format(tostring(ReadText(PAGE, 123)), string.format("%+d", (plan.produced[w] or 0) - plan.consumed[w])), { halign = "right" })
+  end
+  if tops.planned then ptable:setTopRow(tops.planned) end
+  return ptable.properties.y + ptable:getVisibleHeight() + Helper.borderSize
+end
+
+-- The heights the form's scrolling parts get in the room from y to bottom: rows of the goals or bays and pixels of the settings. The
+-- preview keeps its header, the cost and PREVIEW_ROWS lines first, then the goals give way down to two rows, then the settings scroll.
+local PREVIEW_ROWS = 6
+local function shareRoom(room, listRows, settingRows, otherHeight, rowHeight)
+  local textRow = Helper.scaleY(Helper.standardTextHeight) + Helper.borderSize
+  -- a scrolling table with fixed rows is not drawn below those and the widget's 35 pixels of scroll bar
+  local least = Helper.scaleY(Helper.subHeaderHeight) + 2 * Helper.borderSize + textRow + math.max(PREVIEW_ROWS * textRow, 40)
+  local free = room - otherHeight - least
+  local list = math.min(listRows, MAX_GOAL_ROWS)
+  list = math.max(math.min(list, 2), math.min(list, math.floor(free / rowHeight) - settingRows))
+  local settings = math.max(math.min(3, settingRows), math.min(settingRows, math.floor(free / rowHeight) - list))
+  return math.max(1, list), settings, least
+end
+
+-- The target form from y down: the Wares form (the row that adds a ware goal, the added goals under their header, one slider row
+-- each, its value the count from the station's own up, released there it is removed) or the Ships form (addShipRows, alike); the
+-- shared settings with the special resource modules and `extraRows(kit)`, the docking, the preview (scrolls down to `bottom`).
+-- form: prepareTarget's, key names it for its scroll positions, tab is "wares" or "ships". Returns the plan (nil when the planner
+-- fails), the next tab order and the y below the tables.
+local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, ctx, dirty, form, extraRows, key, tab)
+  local t, cat, choices, ok, plan, docking = form.t, form.cat, form.choices, form.ok, form.plan, form.docking
   local tops = sab.topRows[key] or {}
   local tables = {}
   sab.formTables = sab.formTables or {}
   sab.formTables[key] = tables
   local row
 
-  if form == "ships" then
-    tabOrder, y = addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t, cat, choices, ok, plan, key, tables, tops)
+  local rowHeight = Helper.scaleY(buttonHeight) + Helper.borderSize
+  local headerHeight = Helper.scaleY(Helper.subHeaderHeight) + Helper.borderSize
+  local textRow = Helper.scaleY(Helper.standardTextHeight) + Helper.borderSize
+  -- the tables of fixed height: the row that adds, the goals' header, the docking
+  local others = rowHeight + (tab ~= "ships" and #t.goals > 0 and headerHeight or 0)
+  if docking.area or docking.pier then others = others + headerHeight end
+  for _, d in pairs(docking) do others = others + rowHeight + (d.room and d.room < d.max and 2 * textRow or 0) end
+  local listRows = #t.goals
+  if tab == "ships" then
+    listRows = 0
+    for _, macro in ipairs(t.bayOrder) do listRows = listRows + 1 + #(bayKindSizes(cat.byMacro[macro])) end
+  end
+  local settingRows = 6 + (extraRows and 1 or 0) + ((#choices.specials > 0 or #t.special > 0) and 1 or 0) + #t.special
+  local maxRows, maxSettings, least = shareRoom(bottom - y, listRows, settingRows, others, rowHeight)
+
+  if tab == "ships" then
+    tabOrder, y = addShipRows(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, t, cat, choices, ok, plan, key, tables, tops, maxRows)
   else
     local ftable = formTable(frame, tabOrder, y, buttonHeight)
     tabOrder = tabOrder + 1
     local kit = rowKit(ftable, idle, buttonHeight, dirty)
-    local n = t.new
-    kit.dropdown(kit.input(ReadText(PAGE, 114)), choices.wares, n.choice, function(id)
-      local c = choices.goalOf[id]
-      n.choice, n.ware, n.group = id, c and c.ware, c and c.group
-    end)
-    row = ftable:addRow(true, {})
-    row[1]:setColSpan(4):createButton({ height = buttonHeight, active = idle and n.ware ~= nil and not goalTaken(n.ware, n.group) }):setText(ReadText(PAGE, 145), { halign = "center" })
-    row[1].handlers.onClick = function()
+    kit.adder(kit.input(ReadText(PAGE, 114)), choices.wares, ReadText(PAGE, 145), function(id)
+      local c, n = choices.goalOf[id], t.new
+      if not c then return end
+      n.choice, n.ware, n.group = id, c.ware, c.group
       -- a new goal starts one module above what the station has of its group
       sab.AddGoal(goalHave(ctx, n.ware, n.group) + 1)
       sab.goalsToEnd = key
-      dirty()
-    end
+    end)
     y = ftable.properties.y + ftable:getVisibleHeight() + Helper.borderSize
   end
 
-  if form ~= "ships" and #t.goals > 0 then
-    local rowHeight = Helper.scaleY(buttonHeight) + Helper.borderSize
-    local headerHeight = Helper.scaleY(Helper.subHeaderHeight) + Helper.borderSize
-    local gtable = formTable(frame, tabOrder, y, buttonHeight, headerHeight + MAX_GOAL_ROWS * rowHeight, #t.goals > MAX_GOAL_ROWS)
+  if tab ~= "ships" and #t.goals > 0 then
+    local gtable = formTable(frame, tabOrder, y, buttonHeight, headerHeight + maxRows * rowHeight, #t.goals > maxRows)
     tabOrder = tabOrder + 1
     local header = gtable:addRow(false, { fixed = true })
     header[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 152)), #t.goals), Helper.subHeaderTextProperties)
@@ -3367,7 +3561,7 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
     -- a goal just added shows at the bottom (row 1 is the fixed header)
     if sab.goalsToEnd == key then
       sab.goalsToEnd = nil
-      gtable:setTopRow(math.max(2, #t.goals - MAX_GOAL_ROWS + 2))
+      gtable:setTopRow(math.max(2, #t.goals - maxRows + 2))
     elseif tops.goals then
       gtable:setTopRow(tops.goals)
     end
@@ -3375,59 +3569,40 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
     y = gtable.properties.y + gtable:getVisibleHeight() + Helper.borderSize
   end
 
-  -- the special resource modules on both forms, active under full cycle only (they feed converters of goal and ship
-  -- wares), each row's text the module's total output
-  tabOrder, y = countSection(frame, tabOrder, y, idle, buttonHeight, ctx, dirty, cat, { list = t.special, options = choices.specials,
-    active = t.fullCycle,
-    new = function(id) if id then t.newSpecial = id end return t.newSpecial end, header = 155, add = 156, release = 157, max = MAX_SPECIAL,
-    text = function(s, e)
-      local outputs = {}
-      for _, p in ipairs(e.products or {}) do
-        outputs[#outputs + 1] = sab.planner.Ware(p.ware).name .. " " .. string.format(tostring(ReadText(PAGE, 123)), math.floor(p.rate * s.count + 0.5))
-      end
-      return e.name .. ": " .. table.concat(outputs, ", ")
-    end })
-
-  local stable = formTable(frame, tabOrder, y, buttonHeight)
+  local stable = formTable(frame, tabOrder, y, buttonHeight, maxSettings < settingRows and maxSettings * rowHeight or nil, maxSettings < settingRows)
   tabOrder = tabOrder + 1
+  tables.settings = stable
   local kit = rowKit(stable, idle, buttonHeight, dirty)
   local input, dropdown, checkbox = kit.input, kit.dropdown, kit.checkbox
-  dropdown(input(ReadText(PAGE, 150)), choices.moduleRaces, t.moduleRace, function(id) t.moduleRace = id end)
+  local tip = ReadText(PAGE, 196)
+  dropdown(input(ReadText(PAGE, 150), nil, tip), choices.moduleRaces, t.moduleRace, function(id) t.moduleRace = id end, nil, tip)
   local empty = key == "dialog" or #sab.ReadPlan() == 0
   local layouts = {}
-  for _, l in ipairs(sab.Layouts(empty)) do layouts[#layouts + 1] = option(l.id, l.name) end
-  row = input(ReadText(PAGE, 90010))
-  dropdown(row, layouts, sab.Layout(empty), function(id)
-    sab.stationShape, sab.lastRun = id, nil
+  for _, l in ipairs(sab.Layouts(empty)) do layouts[#layouts + 1] = option(l.id, l.name, l.tip) end
+  tip = ReadText(PAGE, 90014)
+  dropdown(input(ReadText(PAGE, 90010), nil, tip), layouts, sab.Layout(empty), function(id)
+    sab.stationShape = id
     sab.WriteConfig("stationShape", id)
-  end)
-  row[2].properties.mouseOverText = ReadText(PAGE, 90014)
-  checkbox(input(ReadText(PAGE, 119), 3), t.fullCycle, true, function(v) t.fullCycle = v end)
-  checkbox(input(ReadText(PAGE, 120), 3), t.workforce, true, function(v) t.workforce = v end)
-  checkbox(input(ReadText(PAGE, 121), 3), t.selfSufficient, t.fullCycle and t.workforce, function(v) t.selfSufficient = v end)
-  dropdown(input(ReadText(PAGE, 149)), choices.races, t.race, function(id) t.race = id end, t.workforce)
-  local hours = t.storageHours or keptStorageHours() or sab.planner.storageHours
+  end, nil, tip)
+  tip = ReadText(PAGE, 193)
+  checkbox(input(ReadText(PAGE, 119), 3, tip), t.fullCycle, true, function(v) t.fullCycle = v end, tip)
+  tip = ReadText(PAGE, 194)
+  row = input(ReadText(PAGE, 120), nil, tip)
+  dropdown(row, choices.races, t.race, function(id) t.race = id end, t.workforce, tip, 2)
+  checkbox(row, t.workforce, true, function(v) t.workforce = v end, tip)
+  tip = ReadText(PAGE, 195)
+  checkbox(input(ReadText(PAGE, 121), 3, tip), t.selfSufficient, t.fullCycle and t.workforce, function(v) t.selfSufficient = v end, tip)
   row = stable:addRow(true, {})
   row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = 1, minSelect = 1, max = MAX_STORAGE_HOURS,
-    start = hours, step = 1, readOnly = not idle }):setText(ReadText(PAGE, 148))
+    start = t.storageHours or keptStorageHours() or sab.planner.storageHours, step = 1, readOnly = not idle, mouseOverText = ReadText(PAGE, 198) })
+      :setText(ReadText(PAGE, 148))
   heldSlider(row[1])
   ---@diagnostic disable-next-line: inject-field
   row[1].handlers.onSliderCellChanged = function(_, value) t.storageHours = value end
-  -- a new target keeps when a value is kept; unchecking stops saving and leaves the kept value
-  local function keeping()
-    if t.keepHours ~= nil then return t.keepHours end
-    return keptStorageHours() ~= nil
-  end
-  row[1].handlers.onSliderCellConfirm = function()
-    if keeping() then sab.WriteConfig("storageHours", t.storageHours or hours) end
-    dirty()
-  end
-  checkbox(input(ReadText(PAGE, 165), 3), keeping(), true, function(v)
-    ---@diagnostic disable-next-line: inject-field
-    t.keepHours = v
-    if v then sab.WriteConfig("storageHours", t.storageHours or hours) end
-  end)
+  row[1].handlers.onSliderCellConfirm = dirty
   if extraRows then extraRows(kit) end
+  specialRows(stable, kit, idle, buttonHeight, ctx, dirty, cat, t, choices.specials)
+  if maxSettings < settingRows and tops.settings then stable:setTopRow(tops.settings) end
   y = stable.properties.y + stable:getVisibleHeight() + Helper.borderSize
 
   -- dock areas and piers from the station's own up to what the trade needs, selectable up to the room; back at the
@@ -3443,8 +3618,8 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
         local value, most = d.count, d.room or d.max
         row = dtable:addRow(true, {})
         row[1]:setColSpan(4):createSliderCell({ height = buttonHeight, valueColor = Color["slider_value"], min = d.have, minSelect = d.have, max = d.max,
-          maxSelect = most, start = d.count, step = 1, hideMaxValue = d.max == 0, readOnly = not idle or most == d.have })
-            :setText(string.format(tostring(ReadText(PAGE, 159)), cat.byMacro[d.macro].name, d.have))
+          maxSelect = most, start = d.count, step = 1, hideMaxValue = d.max == 0, readOnly = not idle or most == d.have, mouseOverText = ReadText(PAGE, 199) })
+            :setText(withPresent(cat.byMacro[d.macro].name, d.have))
         heldSlider(row[1])
         row[1].handlers.onSliderCellChanged = function(_, v) value = v end
         row[1].handlers.onSliderCellConfirm = function()
@@ -3464,86 +3639,35 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
     y = dtable.properties.y + dtable:getVisibleHeight() + Helper.borderSize
   end
 
-  -- the planned modules and their effect share the rest, each scrolling on its own with three rows at least
-  local minHeight = 3 * (Helper.scaleY(Helper.standardTextHeight) + Helper.borderSize)
-  local ptable = formTable(frame, tabOrder, y, buttonHeight, math.max(minHeight, math.floor((bottom - y - Helper.borderSize) / 2)), true)
-  tabOrder = tabOrder + 1
-  tables.planned = ptable
-  local header = ptable:addRow(false, { fixed = true })
-  header[1]:setColSpan(4):createText(ReadText(PAGE, 122), Helper.subHeaderTextProperties)
-  if not ok then
-    row = ptable:addRow(true, {})
-    row[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 125)), tostring(plan)), { color = Color["text_warning"] })
-    return nil, tabOrder, ptable.properties.y + ptable:getVisibleHeight() + Helper.borderSize
-  end
-  sab.LogPanelPlan(ctx, plan)
-  -- a producer of a non-goal ware can be unchecked: its ware is bought, its row stays with the count it would take
-  local optional = plan.optional or {}
-  for _, b in ipairs(sab.planner.Bill(plan, true)) do
-    row = ptable:addRow(true, {})
-    row[1]:createText(tostring(b.count) .. " x", { halign = "right" })
-    if optional[b.macro] or b.excluded then
-      local macro = b.macro
-      row[2]:setColSpan(2):createText(cat.byMacro[macro].name, {})
-      row[4]:createCheckBox(not t.exclude[macro], { height = Helper.standardTextHeight, width = Helper.standardTextHeight, active = idle })
-      row[4].handlers.onClick = function(_, checked)
-        t.exclude[macro] = (not checked) or nil
-        dirty()
-      end
-    else
-      row[2]:setColSpan(3):createText(cat.byMacro[b.macro].name, {})
-    end
-  end
-  if plan.lacks and plan.lacks.any then
-    local names = {}
-    for w in pairs(plan.lacks.wares) do names[#names + 1] = sab.planner.Ware(w).name end
-    table.sort(names)
-    if plan.lacks.workforce > 0 then names[#names + 1] = tostring(ReadText(PAGE, 120)) end
-    row = ptable:addRow(true, {})
-    row[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 146)), table.concat(names, ", ")), { wordwrap = true })
-  end
-  if tops.planned then ptable:setTopRow(tops.planned) end
-  y = ptable.properties.y + ptable:getVisibleHeight() + Helper.borderSize
-
-  local wares = {}
-  -- processed wares (raw scrap) come by tug, never by trade
-  for w in pairs(plan.consumed) do
-    if math.abs((plan.produced[w] or 0) - plan.consumed[w]) >= 1 and not sab.planner.Ware(w).processed then wares[#wares + 1] = w end
-  end
-  if #wares == 0 and not plan.adds and #plan.warnings == 0 then return plan, tabOrder, y end
-  table.sort(wares, function(a, b) return sab.planner.Ware(a).name < sab.planner.Ware(b).name end)
-  local etable = formTable(frame, tabOrder, y, buttonHeight, math.max(minHeight, bottom - y), true)
-  tabOrder = tabOrder + 1
-  tables.effect = etable
-  for _, w in ipairs(wares) do
-    row = etable:addRow(true, {})
-    row[1]:setColSpan(2):createText(sab.planner.Ware(w).name, {})
-    row[3]:setColSpan(2):createText(string.format(tostring(ReadText(PAGE, 123)), string.format("%+d", (plan.produced[w] or 0) - plan.consumed[w])), { halign = "right" })
-  end
-  if plan.adds then
-    row = etable:addRow(true, {})
-    row[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 124)), plan.workforce, plan.workforceCapacity,
-      math.floor(plan.workforceFraction * 100 + 0.5), math.floor(plan.flow.import), math.floor(plan.flow.export)), {})
-  end
-  for _, warning in ipairs(plan.warnings) do
-    row = etable:addRow(true, {})
-    row[1]:setColSpan(4):createText(warning, { color = Color["text_warning"] })
-  end
-  if tops.effect then etable:setTopRow(tops.effect) end
-  return plan, tabOrder, etable.properties.y + etable:getVisibleHeight() + Helper.borderSize
+  y = previewTable(frame, tabOrder, y, math.max(least, bottom - y), idle, buttonHeight, ctx, dirty, form, tables, tops)
+  return ok and plan or nil, tabOrder + 1, y
 end
 
--- A row of equal tab buttons at y, the current one highlighted; returns the y below it.
 local function tabRow(frame, tabOrder, y, buttonHeight, tabs, current, onSelect)
   local ttable = frame:addTable(#tabs, { tabOrder = tabOrder, highlightMode = "off", reserveScrollBar = false, y = y })
   local row = ttable:addRow(true, {})
   for i, tab in ipairs(tabs) do
     local isCurrent = tab.id == current
-    row[i]:createButton({ height = buttonHeight, bgColor = Color["toplevel_button_background"] })
-        :setText(tab.text, { halign = "center", color = isCurrent and Color["text_normal"] or Color["text_inactive"] })
+    row[i]:createButton({ height = buttonHeight, bgColor = Color[isCurrent and "slider_value" or "row_title_background"], mouseOverText = tab.tip })
+        :setText(tab.text, { halign = "center", font = isCurrent and Helper.standardFontBold or Helper.standardFont })
     if not isCurrent then row[i].handlers.onClick = function() onSelect(tab.id) end end
   end
   return ttable.properties.y + ttable:getVisibleHeight() + Helper.borderSize
+end
+
+-- The tabs of the target, each with its number of kinds; both forms edit one target.
+local function targetTabs()
+  local function text(id, n) return ReadText(1001, id) .. (n > 0 and " (" .. n .. ")" or "") end
+  local tip = ReadText(PAGE, 203)
+  return { { id = "wares", text = text(46, #sab.target.goals), tip = tip }, { id = "ships", text = text(6, #sab.target.bayOrder), tip = tip } }
+end
+
+-- One line of text over the form.
+local function messageRow(frame, tabOrder, y, buttonHeight, text, color)
+  local mtable = frame:addTable(1, { tabOrder = tabOrder, highlightMode = "off", reserveScrollBar = false, y = y })
+  local row = mtable:addRow(true, {})
+  row[1]:createText(text, { halign = "left", minRowHeight = buttonHeight, wordwrap = true, color = color })
+  return mtable.properties.y + mtable:getVisibleHeight() + Helper.borderSize
 end
 
 -- The Bill tab: the manual rows.
@@ -3609,121 +3733,121 @@ function sab.DisplayPanel()
   frame:setBackground("solid", { color = Color["frame_background_semitransparent"] })
   sab.panelFrame = frame
 
-  -- the head: the title with a small show/hide arrow at its right end; expanded, the tab buttons under it
+  -- the head: the title bar opens and folds the panel, a small arrow at its right end; expanded, the tab buttons under it
   local head = frame:addTable(3, { tabOrder = 1, highlightMode = "off", reserveScrollBar = false })
   head:setColWidth(3, Helper.scaleY(buttonHeight), false)
   local title = head:addRow(true, { bgColor = Color["row_title_background"] })
-  title[1]:setColSpan(2):createText(ReadText(PAGE, 100), Helper.headerRowCenteredProperties)
-  title[3]:createButton({ height = buttonHeight, width = buttonHeight, bgColor = Color["row_title_background"],
-    active = function() return sab.expanded or not reorderMode() end,
-    mouseOverText = (not sab.expanded and reorderMode()) and ReadText(SBO_PAGE, 115) or ReadText(PAGE, sab.expanded and 127 or 126) })
-      :setIcon(sab.expanded and "widget_arrow_up_01" or "widget_arrow_down_01")
-  title[3].handlers.onClick = function()
+  local function toggle()
     sab.expanded = not sab.expanded
-    if sab.expanded then
-      sab.lastRun = nil
-      -- the form derives its target from the station's plan as it is now
-      sab.target.station = nil
-    end
+    -- the player's targets stay while the station's plan is the one they were made for, else they are read from it again
+    if sab.expanded and not (sab.target.planKey and sab.target.planKey == sab.PlanKey()) then sab.target.station = nil end
     sab.panelDirty = true
   end
+  local tip = (not sab.expanded and reorderMode()) and ReadText(SBO_PAGE, 115) or ReadText(PAGE, sab.expanded and 127 or 126)
+  local function canToggle() return sab.expanded or not reorderMode() end
+  title[1]:setColSpan(2):createButton({ height = buttonHeight, bgColor = Color["row_title_background"], active = canToggle, mouseOverText = tip })
+      :setText(ReadText(PAGE, 100), { halign = "center", font = Helper.titleFont, fontsize = Helper.standardFontSize })
+  title[3]:createButton({ height = buttonHeight, width = buttonHeight, bgColor = Color["row_title_background"], active = canToggle, mouseOverText = tip })
+      :setIcon(sab.expanded and "widget_arrow_up_01" or "widget_arrow_down_01")
+  title[1].handlers.onClick, title[3].handlers.onClick = toggle, toggle
+  -- the focus lights the arrow, not the whole bar
+  head:setSelectedCol(3)
+  local contentY = head.properties.y + head:getVisibleHeight() + Helper.borderSize
+  local resultColor = isWarning(sab.lastRun) and Color["text_warning"] or nil
   if not sab.expanded then
-    if sab.lastRun and idle then
-      local status = head:addRow(true, {})
-      status[1]:setColSpan(3):createText(progressText, { halign = "left", minRowHeight = buttonHeight, wordwrap = true })
-    end
-    if idle then feeTable(frame, 2, head.properties.y + head:getVisibleHeight() + Helper.borderSize, buttonHeight) end
+    if sab.lastRun and idle then contentY = messageRow(frame, 2, contentY, buttonHeight, progressText, resultColor) end
+    if idle then feeTable(frame, 3, contentY, buttonHeight) end
     frame:display()
     return
   end
-  local contentY = head.properties.y + head:getVisibleHeight() + Helper.borderSize
-  if sab.planner then
-    contentY = tabRow(frame, 2, contentY, buttonHeight, { { id = "wares", text = ReadText(1001, 46) }, { id = "ships", text = ReadText(1001, 6) },
-      { id = "bill", text = ReadText(PAGE, 110) } }, sab.tab, function(id)
+
+  local function dirty()
+    sab.lastRun, sab.panelDirty = nil, true
+  end
+  local offer = sab.run and sab.run.phase == "confirm" and sab.run.offer
+  local ctx = target and sab.PanelContext()
+  local form = idle and ctx and prepareTarget(ctx, "panel")
+  if idle and sab.planner then
+    local tabs = targetTabs()
+    table.insert(tabs, { id = "bill", text = ReadText(PAGE, 110), tip = ReadText(PAGE, 204) })
+    contentY = tabRow(frame, 2, contentY, buttonHeight, tabs, sab.tab, function(id)
       sab.tab = id
       sab.panelDirty = true
     end)
   end
-  -- the progress sits under the tabs; during a run the tab content is hidden so the map stays in view
-  local status = frame:addTable(1, { tabOrder = 3, highlightMode = "off", reserveScrollBar = false, y = contentY })
-  local prow = status:addRow(true, {})
-  prow[1]:createText(progressText, { halign = "left", minRowHeight = buttonHeight, wordwrap = true })
-  if not idle then
+  -- one message under the tabs: a run's progress or question, the last result, else why Run is off; during a run the form is hidden so
+  -- the map stays in view
+  if offer then
+    contentY = messageRow(frame, 3, contentY, buttonHeight, progressDetail, Color["text_warning"])
+  elseif not idle then
+    local status = frame:addTable(1, { tabOrder = 3, highlightMode = "off", reserveScrollBar = false, y = contentY })
+    local prow = status:addRow(true, {})
+    prow[1]:createText(progressText, { halign = "left", minRowHeight = buttonHeight, wordwrap = true })
     prow = status:addRow(true, {})
     prow[1]:createStatusBar({ current = progressDone, start = progressDone, max = progressTotal, cellBGColor = Color["row_background"],
       valueColor = Color["slider_value"], posChangeColor = Color["statusbar_diff_neg_default"], markerColor = Color["statusbar_marker_hidden"],
       width = width - 2 * Helper.borderSize, height = Helper.scaleY(Helper.standardTextHeight), x = Helper.borderSize, scaling = false })
     prow = status:addRow(true, {})
     prow[1]:createText(progressDetail, { halign = "left", minRowHeight = buttonHeight, wordwrap = true })
+    contentY = status.properties.y + status:getVisibleHeight() + Helper.borderSize
+  elseif progressText() ~= "" then
+    contentY = messageRow(frame, 3, contentY, buttonHeight, progressText, resultColor)
+  else
+    local hint = idleHint(sab.tab, form and form.ok and form.plan or nil)
+    if hint then contentY = messageRow(frame, 3, contentY, buttonHeight, hint) end
   end
-  contentY = status.properties.y + status:getVisibleHeight() + Helper.borderSize
 
   local canAdd, plan, tabOrder = false, nil, 4
   if idle then
-    -- the rate and button tables below need four rows of the view
-    local bottom = Helper.viewHeight - y - Helper.frameBorder - Helper.scaleY(4 * buttonHeight)
-    if target then
-      plan, tabOrder, contentY = addTargetTables(frame, tabOrder, contentY, bottom, idle, buttonHeight, sab.PanelContext(),
-        function() sab.panelDirty = true end, nil, "panel", sab.tab)
+    -- below: the licence still due, the room check's bar, the buttons
+    local bottom = Helper.viewHeight - y - Helper.frameBorder - (sab.PlotFee() and 3 or 2) * (Helper.scaleY(buttonHeight) + Helper.borderSize)
+    if form then
+      plan, tabOrder, contentY = addTargetTables(frame, tabOrder, contentY, bottom, idle, buttonHeight, ctx, dirty, form, nil, "panel", sab.tab)
     else
-      local ftable = formTable(frame, tabOrder, contentY, buttonHeight, bottom - contentY)
+      local ftable = formTable(frame, tabOrder, contentY, buttonHeight, bottom - contentY, nil, 38)
       tabOrder = tabOrder + 1
       canAdd = addBillRows(ftable, idle, buttonHeight)
       contentY = ftable.properties.y + ftable:getVisibleHeight() + Helper.borderSize
     end
-  end
-
-  if idle then
     contentY = feeTable(frame, tabOrder, contentY, buttonHeight)
     tabOrder = tabOrder + 1
+    if target then
+      contentY = sab.RoomBar(frame, tabOrder, contentY, buttonHeight)
+      tabOrder = tabOrder + 1
+    end
   end
-  if idle and target then
-    contentY = sab.RoomBar(frame, tabOrder, contentY, buttonHeight)
-    tabOrder = tabOrder + 1
+
+  local btable = frame:addTable(12, { tabOrder = tabOrder, highlightMode = "off", reserveScrollBar = false, y = contentY })
+  local row = btable:addRow(true, {})
+  local col = 1
+  local function button(span, text, active, onClick, mouseOverText)
+    row[col]:setColSpan(span):createButton({ height = buttonHeight, active = active, mouseOverText = mouseOverText }):setText(text, { halign = "center" })
+    row[col].handlers.onClick = onClick
+    col = col + span
   end
-  local canOptimize = idle and sab.CanOptimizePlot()
-  local btable = frame:addTable(4, { tabOrder = tabOrder, highlightMode = "off", reserveScrollBar = false, y = contentY })
-  local row
-  local offer = sab.run and sab.run.phase == "confirm" and sab.run.offer
   if offer then
-    row = btable:addRow(true, {})
     -- Continue (docks left out, a larger plot) or Buy licence; the offer table is the same across both questions
-    row[1]:setColSpan(2):createButton({ height = buttonHeight, active = function() return offer.noRoom ~= nil or offer.large ~= nil or GetPlayerMoney() >= offer.price end })
-        :setText(ReadText(1001, (offer.noRoom or offer.large) and 9235 or 9233), { halign = "center" })
-    row[1].handlers.onClick = function() sab.AnswerPlot(true) end
-    row[3]:setColSpan(2):createButton({ height = buttonHeight }):setText(ReadText(1001, 64), { halign = "center" })
-    row[3].handlers.onClick = function() sab.AnswerPlot(false) end
-  end
-  row = btable:addRow(true, {})
-  if target then
+    local question = offer.noRoom ~= nil or offer.large ~= nil
+    button(6, ReadText(1001, question and 9235 or 9233), function() return offer.noRoom ~= nil or offer.large ~= nil or GetPlayerMoney() >= offer.price end,
+      function() sab.AnswerPlot(true) end, not question and GetPlayerMoney() < offer.price and ReadText(1026, 3222) or nil)
+    button(6, ReadText(1001, 64), true, function() sab.AnswerPlot(false) end)
+  elseif not idle then
+    button(12, ReadText(PAGE, 104), true, function() sab.StopRun("stopped") end)
+  elseif target then
     -- nothing to add: every goal is at what the station has
     local adds = plan ~= nil and plan.adds
-    local function canRun() return adds and sab.run == nil and not sab.RoomChecking() and sab.RouteOk() end
-    row[1]:createButton({ height = buttonHeight, active = canRun }):setText(ReadText(PAGE, 103), { halign = "center" })
-    row[1].handlers.onClick = sab.RunTarget
-    row[2]:createButton({ height = buttonHeight, active = function() return sab.run ~= nil end }):setText(ReadText(PAGE, 104), { halign = "center" })
-    row[2].handlers.onClick = function() sab.StopRun("stopped") end
-    row[3]:createButton({ height = buttonHeight, active = canOptimize }):setText(ReadText(PAGE, 105), { halign = "center" })
-    row[3].handlers.onClick = sab.OptimizePlot
-    row[4]:createButton({ height = buttonHeight, active = idle }):setText(ReadText(1001, 3318), { halign = "center" })
-    row[4].handlers.onClick = sab.ResetTarget
+    button(4, ReadText(PAGE, 103), function() return adds and sab.run == nil and not sab.RoomChecking() and sab.RouteOk() end, sab.RunTarget,
+      not adds and plan and idleHint(sab.tab, plan) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
+    button(4, ReadText(PAGE, 105), sab.CanOptimizePlot(), sab.OptimizePlot, ReadText(PAGE, 201))
+    button(4, ReadText(1001, 3318), true, sab.ResetTarget, ReadText(PAGE, 202))
   else
-    row[1]:createButton({ height = buttonHeight, active = idle and canAdd }):setText(ReadText(1001, 3106), { halign = "center" })
-    row[1].handlers.onClick = sab.AddBillRow
-    row[2]:createButton({ height = buttonHeight, active = idle and #sab.bill > 0 }):setText(ReadText(1001, 5706), { halign = "center" })
-    row[2].handlers.onClick = function()
+    button(3, ReadText(1001, 3106), canAdd, sab.AddBillRow)
+    button(3, ReadText(1001, 5706), #sab.bill > 0, function()
       sab.bill = {}
       sab.panelDirty = true
-    end
-    -- one button: Run while idle, Stop while a run is on (the panel is rebuilt at both changes)
-    local running = sab.run ~= nil
-    local function canRun() return sab.run ~= nil or (#sab.bill > 0 and sab.RouteOk()) end
-    row[3]:createButton({ height = buttonHeight, active = canRun }):setText(ReadText(PAGE, running and 104 or 103), { halign = "center" })
-    row[3].handlers.onClick = function()
-      if sab.run then sab.StopRun("stopped") else sab.RunBill() end
-    end
-    row[4]:createButton({ height = buttonHeight, active = canOptimize }):setText(ReadText(PAGE, 105), { halign = "center" })
-    row[4].handlers.onClick = sab.OptimizePlot
+    end)
+    button(3, ReadText(PAGE, 103), function() return sab.run == nil and #sab.bill > 0 and sab.RouteOk() end, sab.RunBill, ReadText(PAGE, 205))
+    button(3, ReadText(PAGE, 105), sab.CanOptimizePlot(), sab.OptimizePlot, ReadText(PAGE, 201))
   end
 
   frame:display()
@@ -3771,7 +3895,8 @@ function sab.DisplayDialog()
   local frame = Helper.createFrameHandle(menu, {
     layer = DIALOG_LAYER, standardButtons = {}, width = width, x = x, y = y, autoFrameHeight = true,
   })
-  frame:setBackground("solid", { color = Color["frame_background_semitransparent"] })
+  -- the map's names and icons shine through the semitransparent one
+  frame:setBackground("solid", { color = Color["frame_background_black"] })
   sab.dialogFrame = frame
   local function dirty() sab.dialogDirty = true end
 
@@ -3779,24 +3904,29 @@ function sab.DisplayDialog()
   local title = ttable:addRow(false, { bgColor = Color["row_title_background"] })
   title[1]:createText(string.format(tostring(ReadText(PAGE, 130)), tostring(GetComponentData(d.sector, "name"))), Helper.headerRowCenteredProperties)
 
+  local ctx = dialogContext(d)
+  local form = prepareTarget(ctx, "dialog")
   local formY = tabRow(frame, 2, ttable.properties.y + ttable:getVisibleHeight() + Helper.borderSize, buttonHeight,
-    { { id = "wares", text = ReadText(1001, 46) }, { id = "ships", text = ReadText(1001, 6) } }, d.form, function(id)
+    targetTabs(), d.form, function(id)
       d.form = id
       dirty()
     end)
-  -- the button row below needs three rows of the view
-  local bottom = Helper.viewHeight - y - Helper.frameBorder - Helper.scaleY(3 * buttonHeight)
-  local plan, tabOrder, nextY = addTargetTables(frame, 3, formY, bottom, true,
-    buttonHeight, dialogContext(d), dirty, function(kit)
-      local loadouts = {}
-      for _, l in ipairs(LOADOUTS) do loadouts[#loadouts + 1] = option(l[1], ReadText(1001, l[2])) end
-      kit.dropdown(kit.input(ReadText(1001, 7967)), loadouts, d.loadout, function(id) d.loadout = tonumber(id) end)
-    end, "dialog", d.form)
+  local hint = form.ok and idleHint(d.form, form.plan)
+  if hint then formY = messageRow(frame, 3, formY, buttonHeight, hint) end
+  -- the room bar and the buttons
+  local bottom = Helper.viewHeight - y - Helper.frameBorder - 2 * (Helper.scaleY(buttonHeight) + Helper.borderSize)
+  local plan, tabOrder, nextY = addTargetTables(frame, 4, formY, bottom, true, buttonHeight, ctx, dirty, form, function(kit)
+    local loadouts = {}
+    for _, l in ipairs(LOADOUTS) do loadouts[#loadouts + 1] = option(l[1], ReadText(1001, l[2])) end
+    local tip = ReadText(1001, 7967)
+    kit.dropdown(kit.input(ReadText(PAGE, 210), nil, tip), loadouts, d.loadout, function(id) d.loadout = tonumber(id) end, nil, tip)
+  end, "dialog", d.form)
 
   nextY = sab.RoomBar(frame, tabOrder, nextY, buttonHeight)
   local btable = frame:addTable(2, { tabOrder = tabOrder + 1, highlightMode = "off", reserveScrollBar = false, y = nextY })
   local row = btable:addRow(true, {})
-  row[1]:createButton({ height = buttonHeight, active = plan ~= nil and plan.adds and not sab.RoomChecking() }):setText(ReadText(1001, 14), { halign = "center" })
+  row[1]:createButton({ height = buttonHeight, active = plan ~= nil and plan.adds and not sab.RoomChecking(),
+    mouseOverText = ReadText(PAGE, sab.RoomChecking() and 192 or 209) }):setText(ReadText(1001, 9231), { halign = "center" })
   row[1].handlers.onClick = sab.ConfirmDialog
   row[2]:createButton({ height = buttonHeight }):setText(ReadText(1001, 64), { halign = "center" })
   row[2].handlers.onClick = sab.CloseDialog

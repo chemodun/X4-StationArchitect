@@ -3,6 +3,7 @@
 ---@diagnostic disable-next-line: unresolved-require
 local ffi = require("ffi")
 local C = ffi.C
+local PAGE = 1972092448
 
 ffi.cdef [[
   typedef uint64_t UniverseID;
@@ -102,6 +103,20 @@ local LIBS = {
   dock = "moduletypes_dock",
   build = "moduletypes_build",
 }
+
+-- names in the warnings
+local SIZE_NAMES = { xs = 52, s = 51, m = 50, l = 49, xl = 48 }
+local TRANSPORT_NAMES = { container = 100, solid = 200, liquid = 300, condensate = 1100 }
+local function sizeNames(sizes)
+  local names = {}
+  for i, size in ipairs(sizes) do names[i] = tostring(SIZE_NAMES[size] and ReadText(1001, SIZE_NAMES[size]) or string.upper(size)) end
+  return table.concat(names, ", ")
+end
+local function transportName(transport) return tostring(TRANSPORT_NAMES[transport] and ReadText(20205, TRANSPORT_NAMES[transport]) or transport) end
+local function macroName(macro)
+  local name = macro and GetMacroData(macro, "name")
+  return name and name ~= "" and name or tostring(macro)
+end
 
 -- bill order
 local GROUPS = { "build", "production", "processing", "habitation", "storage", "dock", "pier" }
@@ -1123,8 +1138,8 @@ local function planDocks(plan, target, cat, lack, warn)
       or pick(piers, function(e) return e.capacity <= planner.bigPier and not isShort(e) end)
       or pick(piers, function(e) return e.capacity <= planner.bigPier end) or piers[#piers]
   need, needAreas = math.max(0, need - havePierDocks), math.max(0, needAreas - haveAreas)
-  if need > 0 and not pier then warn("no owned pier") end
-  if needAreas > 0 and not area then warn("no owned dock area") end
+  if need > 0 and not pier then warn(220) end
+  if needAreas > 0 and not area then warn(221) end
   plan.docking = {}
   local function size(kind, e, add, fair)
     if not e then return end
@@ -1216,13 +1231,13 @@ function planner.Plan(target)
     sunlight = GetComponentData(GetComponentData(target.station, "sectorid"), "sunlight")
   end
   sunlight = sunlight or 1
-  local plan = { target = target, set = set, sunlight = sunlight, counts = {}, warnings = {}, produced = {},
+  local plan = { target = target, set = set, sunlight = sunlight, counts = {}, warnings = {}, imports = {}, produced = {},
     consumed = {}, workforce = 0, workforceCapacity = 0, workforceFraction = 0, storage = {}, flow = { import = 0, export = 0 },
     shipRates = {}, shipHours = {}, ships = {}, resupplies = {}, shipBays = {}, adds = false }
   local counts = plan.counts
-  local function warn(fmt, ...) plan.warnings[#plan.warnings + 1] = string.format(fmt, ...) end
+  local function warn(id, ...) plan.warnings[#plan.warnings + 1] = string.format(tostring(ReadText(PAGE, id)), ...) end
   if not (ExtraUI and ExtraUI.Available()) then
-    warn("production effects unavailable (Extra UI API): no workforce or sunlight bonus applied")
+    warn(222)
   end
   -- without planned habitats the new modules run at the station's current workforce
   local liveFraction = (not target.workforce) and liveWorkforceFraction(target.station) or 0
@@ -1240,14 +1255,14 @@ function planner.Plan(target)
       local supplied = math.max(bays, goal.bays or bays)
       if bays > 0 or (target.fullCycle and supplied > 0) then plan.adds = true end
       local sizes = goal.repair and {} or (goal.shipSize and { goal.shipSize }) or (e and e.builds)
-      if e and not sizes then warn("build module kind unknown (Extra UI API): %s planned without ships", e.name) end
+      if e and not sizes then warn(223, e.name) end
       if sizes and #sizes > 0 then
         -- one ship per build line of a bay at a time
         local id = table.concat(sizes, " ")
         bySizes[id] = bySizes[id] or { shipResources(sizes, moduleRace, target.station) }
         local perShip, ships, hours, bare = bySizes[id][1], bySizes[id][2], bySizes[id][3], bySizes[id][4]
-        if ships == 0 then warn("no owned %s ship blueprint", id) end
-        if bare then warn("no loadout functions: %s ship build times without equipment", id) end
+        if ships == 0 then warn(224, sizeNames(sizes)) end
+        if bare then warn(225, sizeNames(sizes)) end
         -- planned habitats staff the bays, else they run at the station's workforce now
         if e then hours = bayHours(e, hours, target) end
         local shipRate = hours > 0 and supplied / hours or 0
@@ -1258,7 +1273,7 @@ function planner.Plan(target)
         if bays > 0 then counts[e.macro] = (counts[e.macro] or 0) + bays end
         fixedWorkforce = fixedWorkforce + e.workforce * bays
       else
-        warn("no owned build module %s", tostring(goal.buildMacro))
+        warn(226, macroName(goal.buildMacro))
       end
     elseif goal.ware then
       if goal.modules then
@@ -1268,7 +1283,7 @@ function planner.Plan(target)
         if goal.modules > 0 then
           plan.adds = true
           if not groupOf(cat, goal.ware, goal.group, moduleRace) then
-            warn("no owned blueprint of the module chosen for %s", planner.Ware(goal.ware).name)
+            warn(227, planner.Ware(goal.ware).name)
           end
         end
       else
@@ -1283,12 +1298,12 @@ function planner.Plan(target)
   for _, s in ipairs(target.ships or {}) do
     local e = s.buildMacro and cat.byMacro[s.buildMacro]
     if not e then
-      warn("no owned build module %s", tostring(s.buildMacro))
+      warn(226, macroName(s.buildMacro))
     else
       bySizes[s.size] = bySizes[s.size] or { shipResources({ s.size }, moduleRace, target.station) }
       local perShip, ships, hours, bare = bySizes[s.size][1], bySizes[s.size][2], bySizes[s.size][3], bySizes[s.size][4]
-      if ships == 0 then warn("no owned %s ship blueprint", s.size) end
-      if bare then warn("no loadout functions: %s ship build times without equipment", s.size) end
+      if ships == 0 then warn(224, sizeNames({ s.size })) end
+      if bare then warn(225, sizeNames({ s.size })) end
       hours = bayHours(e, hours, target)
       local rate = s.rate or 0
       -- one ship takes the bay hours times its lines
@@ -1308,11 +1323,11 @@ function planner.Plan(target)
   for _, s in ipairs(target.resupplies or {}) do
     local e = s.buildMacro and cat.byMacro[s.buildMacro]
     if not e then
-      warn("no owned build module %s", tostring(s.buildMacro))
+      warn(226, macroName(s.buildMacro))
     else
       bySizes[s.size] = bySizes[s.size] or { shipResources({ s.size }, moduleRace, target.station) }
       local ships, refill = bySizes[s.size][2], bySizes[s.size][5]
-      if ships == 0 then warn("no owned %s ship blueprint", s.size) end
+      if ships == 0 then warn(224, sizeNames({ s.size })) end
       local hours = bayHours(e, bySizes[s.size][3], target)
       local rate = s.rate or 0
       local shipHours = hours * (e.lines or 1)
@@ -1341,7 +1356,7 @@ function planner.Plan(target)
   for _, s in ipairs(target.special or {}) do
     local e = cat.byMacro[s.macro]
     if not e then
-      warn("no owned module %s", tostring(s.macro))
+      warn(226, macroName(s.macro))
     elseif (s.count or 0) > 0 then
       special[e.macro] = (special[e.macro] or 0) + s.count
       plan.adds = true
@@ -1530,11 +1545,11 @@ function planner.Plan(target)
         elseif not missing[w] and not planner.Ware(w).processed then
           missing[w] = true
           if e then
-            warn("%s makes no %s here (sunlight %.2f): imported", e.name, planner.Ware(w).name, sunlight)
+            warn(228, e.name, planner.Ware(w).name)
           elseif producerFor(cat, w, nil, true) then
-            warn("%s is made only by special resource modules: imported", planner.Ware(w).name)
+            warn(229, planner.Ware(w).name)
           else
-            warn("no owned module produces %s: imported", planner.Ware(w).name)
+            plan.imports[#plan.imports + 1] = w
           end
         end
       end
@@ -1566,7 +1581,7 @@ function planner.Plan(target)
   end
   table.sort(idle)
   for _, macro in ipairs(idle) do
-    warn("%s makes %dx what the station uses: it will mostly idle", cat.byMacro[macro].name, math.floor(prodCounts[macro] / prodShares[macro]))
+    warn(230, cat.byMacro[macro].name, math.floor(prodCounts[macro] / prodShares[macro]))
   end
   plan.workforceCapacity = lack.spare
   for macro, n in pairs(habCounts) do
@@ -1617,7 +1632,7 @@ function planner.Plan(target)
     if credit > 0 then plan.storageCredit[transport] = credit end
     if volume - credit > 1e-6 then
       local cands = candidates(cat.storage, moduleRace, function(e) return e.tags[transport] end)
-      if #cands > 0 then storageUnits(cands, volume - credit, counts) else warn("no owned %s storage", tostring(transport)) end
+      if #cands > 0 then storageUnits(cands, volume - credit, counts) else warn(231, transportName(transport)) end
     end
   end
   planDocks(plan, target, cat, lack, warn)
@@ -2163,6 +2178,7 @@ function planner.Print(plan)
     if s > 0 then lines[#lines + 1] = string.format("    station surplus used: %-18s %7d /h", planner.Ware(w).name, s) end
   end
   for _, w in ipairs(plan.warnings) do lines[#lines + 1] = "    ! " .. w end
+  for _, w in ipairs(plan.imports) do lines[#lines + 1] = "    ! no owned module produces " .. w .. ": imported" end
   return table.concat(lines, "\n")
 end
 

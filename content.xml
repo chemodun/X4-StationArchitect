@@ -9,9 +9,9 @@
   sync="false"
   enabled="true"
   lastupdate="1798462407"
-  description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is bought until you press Confirm.">
+  description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is built until you press Confirm.">
   <text language="7"
-    description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is bought until you press Confirm."></text>
+    description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is built until you press Confirm."></text>
   <!-- French -->
   <text language="33"
     description="Indiquez au menu de construction ce que votre station doit produire ou construire : cette extension détermine chaque module nécessaire et les place en un seul bloc compact. Rien n'est acheté avant que vous n'appuyiez sur Confirmer."></text>
@@ -26,7 +26,7 @@
     description="Řekněte nabídce stavby, co má vaše stanice vyrábět nebo stavět: toto rozšíření spočítá všechny potřebné moduly a umístí je jako jeden kompaktní blok. Nic se nekoupí, dokud nestisknete tlačítko Potvrďte."></text>
   <!-- English -->
   <text language="44"
-    description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is bought until you press Confirm."></text>
+    description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is built until you press Confirm."></text>
   <!-- Polish -->
   <text language="48"
     description="Powiedz menu budowy, co twoja stacja ma produkować lub budować: to rozszerzenie wylicza wszystkie potrzebne moduły i umieszcza je jako jeden zwarty blok. Nic nie zostanie kupione, dopóki nie naciśniesz Potwierdź."></text>
