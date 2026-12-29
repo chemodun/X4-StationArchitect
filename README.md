@@ -72,7 +72,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
      - **Cube** (the default): a square base, the station as close to a cube as its modules and docks allow.
      - **Small plot**: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve.
      - **Long**: a base twice as long as wide.
-     - **Few connectors**, for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (up to a minute), the plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
+     - **Few connectors**, for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station), the plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
 
      A standing station keeps its place; in **Cube** and **Small plot** it grows on its shorter side first.
    - **Full production chain**: every intermediate ware down to raw resources and energy.
