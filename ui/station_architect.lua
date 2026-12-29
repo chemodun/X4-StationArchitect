@@ -3013,12 +3013,15 @@ local function progressText()
   return last and withOthers(resultText(last), last.others) or ""
 end
 
+-- Whether the Ships tab has nothing to offer: no bay blueprint and none planned.
+local function noBays(form, choices) return form == "ships" and choices ~= nil and #choices.bays == 0 and #sab.target.bayOrder == 0 end
+
 -- why Run is off on a form: nothing chosen yet, or nothing above what the station has; nil when the plan adds something
 local function idleHint(form, plan, choices)
   if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or nil end
   if plan == nil then return nil end
   local t = sab.target
-  if form == "ships" and #choices.bays == 0 and #t.bayOrder == 0 then return ReadText(PAGE, 232) end
+  if noBays(form, choices) then return ReadText(PAGE, 232) end
   if plan.adds then return nil end
   if #t.goals == 0 and #t.bayOrder == 0 and #t.special == 0 then return ReadText(PAGE, form == "ships" and 186 or 185) end
   return ReadText(PAGE, 188)
@@ -3470,8 +3473,8 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
     local function m3(n) return ConvertIntegerString(math.floor(n), true, 0, true) end
     line(string.format(tostring(ReadText(PAGE, 124)), plan.workforce, plan.workforceCapacity, math.floor(plan.workforceFraction * 100 + 0.5),
       m3(plan.flow.import), m3(plan.flow.export)))
-    if sab.planner.UsesSunlight(cat, plan) then line(ReadText(1001, 2412) .. ": " .. math.floor(plan.sunlight * 100 + 0.5) .. "%") end
   end
+  if sab.planner.UsesSunlight(cat, plan) then line(ReadText(1001, 2412) .. ": " .. math.floor(plan.sunlight * 100 + 0.5) .. "%") end
   local wares = {}
   -- processed wares (raw scrap) come by tug, never by trade
   for w in pairs(plan.consumed) do
@@ -3827,7 +3830,7 @@ function sab.DisplayPanel()
     prow = status:addRow(true, {})
     prow[1]:createText(progressDetail, { halign = "left", minRowHeight = buttonHeight, wordwrap = true })
     contentY = status.properties.y + status:getVisibleHeight() + Helper.borderSize
-  elseif progressText() ~= "" then
+  elseif progressText() ~= "" and not noBays(sab.tab, form and form.choices) then
     contentY = messageRow(frame, 3, contentY, buttonHeight, progressText, resultColor)
   else
     local hint = idleHint(sab.tab, form and form.ok and form.plan or nil, form and form.choices)

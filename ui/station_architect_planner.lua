@@ -712,18 +712,19 @@ local function rateOf(p, fraction, sunlight)
 end
 
 -- Whether the sector's sunlight counts for the plan: a module that depends on it is planned or stands, or the full
--- production chain would make its ware.
+-- production chain would make its ware and the player did not untick that.
 function planner.UsesSunlight(cat, plan)
-  local t = plan.target
+  local t, demand, left = plan.target, false, false
   for _, e in ipairs(cat.production) do
     for _, p in ipairs(e.products) do
       if p.effects and p.effects.sunlight ~= 0 then
-        if (plan.counts[e.macro] or 0) > 0 or t.fullCycle and plan.consumed[p.ware] then return true end
-        if planner.ModuleCount(t.station, e.macro) > 0 then return true end
+        if (plan.counts[e.macro] or 0) > 0 or planner.ModuleCount(t.station, e.macro) > 0 then return true end
+        demand = demand or t.fullCycle and (plan.consumed[p.ware] or 0) > 0
+        left = left or (plan.excluded or {})[e.macro] ~= nil
       end
     end
   end
-  return false
+  return demand and not left
 end
 
 -- The workforce fraction an existing station's producers run at (0 without a station or producers).
@@ -1779,6 +1780,18 @@ function planner.Current(station, ware)
         production, consumption = production + prod, consumption + cons
       end
     end
+    -- the engine still counts what the plan takes out, at the workforce of now
+    for _, r in ipairs(menu.removedModules or {}) do
+      local entry = cat.byMacro[r.macro]
+      if entry and not sectionUse(entry) and not IsComponentConstruction(ConvertStringTo64Bit(tostring(r.component))) then
+        local sun = GetComponentData(GetComponentData(station, "sectorid"), "sunlight") or 1
+        for _, p in ipairs(entry.products or {}) do
+          if p.ware == ware then production = production - rateOf(p, liveWorkforceFraction(station), sun) end
+          consumption = consumption - (p.resources[ware] or 0)
+        end
+      end
+    end
+    production, consumption = math.max(0, production), math.max(0, consumption)
   else
     for _, module in ipairs(GetProductionModules(station) or {}) do count(GetComponentData(module, "macro"), true) end
     local n = C.GetNumStationModules(station, false, false)
