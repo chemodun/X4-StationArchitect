@@ -105,6 +105,7 @@
       <t id="215">İnşaat süresi: en az %s</t>
       <t id="216">İstasyon modülleri birbiri ardına inşa eder. Her bağlantı modülü bir iki dakika ekler; eksik mallar veya az dronlu bir inşaat gemisi süreyi uzatır</t>
       <t id="217">Bunların arasındaki inşaat modülleri: %s</t>
+      <t id="218">İniş</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">İskele şeması yok</t>

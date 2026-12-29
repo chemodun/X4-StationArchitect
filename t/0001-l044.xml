@@ -105,6 +105,7 @@
       <t id="215">Build time: at least %s</t>
       <t id="216">A station builds one module after the other. Every connection module adds a minute or two; missing wares or a builder ship with few drones make it longer</t>
       <t id="217">Build modules among them: %s</t>
+      <t id="218">Docking</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">No blueprint of a pier</t>

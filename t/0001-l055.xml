@@ -105,6 +105,7 @@
       <t id="215">Tempo de construção: no mínimo %s</t>
       <t id="216">Uma estação constrói um módulo após o outro. Cada módulo de conexão acrescenta um ou dois minutos; a falta de produtos ou uma nave de construção com poucos drones aumentam o tempo</t>
       <t id="217">Módulos de construção entre eles: %s</t>
+      <t id="218">Atracação</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">Nenhum esquema de píer</t>

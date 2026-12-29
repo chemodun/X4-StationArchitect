@@ -105,6 +105,7 @@
       <t id="215">Tiempo de construcción: al menos %s</t>
       <t id="216">Una estación construye un módulo tras otro. Cada módulo de conexión añade uno o dos minutos; si faltan mercancías o la nave constructora tiene pocos drones, tarda más</t>
       <t id="217">De ellos, módulos de construcción: %s</t>
+      <t id="218">Atraque</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">Sin plano de embarcadero</t>

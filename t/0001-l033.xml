@@ -105,6 +105,7 @@
       <t id="215">Temps de construction : au moins %s</t>
       <t id="216">Une station construit ses modules l'un après l'autre. Chaque module de connexion ajoute une minute ou deux ; des marchandises manquantes ou un vaisseau de construction avec peu de drones rallongent ce temps</t>
       <t id="217">Dont modules de construction : %s</t>
+      <t id="218">Amarrage</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">Aucun schéma de jetée</t>

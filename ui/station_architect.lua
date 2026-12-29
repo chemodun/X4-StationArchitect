@@ -3674,7 +3674,7 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
     local dtable = formTable(frame, tabOrder, y, buttonHeight)
     tabOrder = tabOrder + 1
     local header = dtable:addRow(false, {})
-    header[1]:setColSpan(4):createText(ReadText(1011, 1008), Helper.subHeaderTextProperties)
+    header[1]:setColSpan(4):createText(ReadText(PAGE, 218), Helper.subHeaderTextProperties)
     for _, kind in ipairs({ "area", "pier" }) do
       local d = docking[kind]
       if d then

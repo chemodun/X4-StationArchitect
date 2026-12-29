@@ -105,6 +105,7 @@
       <t id="215">Doba stavby: nejméně %s</t>
       <t id="216">Stanice staví jeden modul po druhém. Každý propojovací modul přidá minutu nebo dvě; chybějící zboží nebo konstrukční loď s malým počtem dronů stavbu prodlouží</t>
       <t id="217">Z toho stavební moduly: %s</t>
+      <t id="218">Dokování</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">Nevlastníte plán žádného mola</t>

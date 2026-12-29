@@ -105,6 +105,7 @@
       <t id="215">Czas budowy: co najmniej %s</t>
       <t id="216">Stacja buduje moduły jeden po drugim. Każdy moduł łączący dodaje minutę lub dwie; brakujące towary albo statek budowniczy z małą liczbą dronów wydłużają budowę</t>
       <t id="217">W tym moduły budowy: %s</t>
+      <t id="218">Dokowanie</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">Brak schematu mola</t>

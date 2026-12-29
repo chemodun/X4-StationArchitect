@@ -105,6 +105,7 @@
       <t id="215">Bauzeit: mindestens %s</t>
       <t id="216">Eine Station baut ein Modul nach dem anderen. Jedes Verbindungsmodul kostet ein bis zwei Minuten mehr; fehlende Waren oder ein Konstruktionsschiff mit wenigen Drohnen verlängern die Bauzeit</t>
       <t id="217">Darunter Baumodule: %s</t>
+      <t id="218">Andocken</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">Keine Blaupause für einen Raumpier</t>
