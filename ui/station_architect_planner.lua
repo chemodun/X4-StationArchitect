@@ -587,6 +587,8 @@ local function takeHuge(list, race, filter, cands, need, counts)
   if not body then return need end
   local most = body * (sab.Layout(true) == "box" and planner.hugeSmall or planner.hugeBody)
   local t = tier(cands[1], race)
+  -- another race's ordinary module is no measure
+  if t == 2 then return need end
   for _, e in ipairs(denseFirst(candidates(list, race, function(h) return h.huge and tier(h, race) == t and (not filter or filter(h)) end))) do
     local own = bodyPerCapacity(e)
     local n = own and own <= most and math.floor(need / e.capacity + 1 - planner.hugeLoad + 1e-6) or 0
@@ -930,6 +932,14 @@ local function stationProfile(station, set)
     end
   end
   return p
+end
+
+-- Adds the wares the station's producers and habitats use to set wares.
+function planner.UsedWares(station, set, wares)
+  local p = stationProfile(station, set)
+  for _, list in ipairs({ p.uses, p.habWares }) do
+    for w in pairs(list) do wares[w] = true end
+  end
 end
 
 -- The ships the station's bays build now, bay macro -> size -> count, the queue left out; with `upgrades` the ships
@@ -1797,6 +1807,18 @@ local function researchUse(station)
 end
 planner.ResearchUse = researchUse
 
+-- The station's residents' use of a ware per hour, of each race no more of them than room (race -> workers) can house.
+local function residentsUse(station, ware, room)
+  local amount = 0
+  for _, info in ipairs(GetWorkForceRaceResources(station) or {}) do
+    local people = math.min(C.GetWorkForceInfo(station, info.race).current, room[info.race] or 0)
+    for _, r in ipairs(info.resources) do
+      if r.ware == ware then amount = amount + r.cycle * 3600 / r.cycleduration * people / info.productamount end
+    end
+  end
+  return amount
+end
+
 -- The current hourly balance of a ware on an existing station at nominal rates (a waiting module counts),
 -- workforce use included, plus what the open build menu's plan still has to build (planned entries and modules
 -- under construction): producers at the workforce fraction the whole plan's habitats house and the sunlight,
@@ -1811,7 +1833,7 @@ function planner.Current(station, ware)
   local engineUse = (tonumber(C.GetContainerWareConsumption(station, ware, true)) or 0) - (not sab.countResearch and researchUse(station)[ware] or 0)
   local workforceUse = Helper.getWorkforceConsumption(station, ware) or 0
   local consumption = math.max(0, engineUse)
-  local pending, modules, converted, housed, unhoused = 0, 0, 0, 0, false
+  local pending, modules, converted, room, unhoused = 0, 0, 0, {}, false
   local menu = sab.menu
   local inMenu = menu and menu.shown and menu.holomap ~= 0 and menu.container == station
   local cat = planner.Catalogue(inMenu and menu.set or "")
@@ -1860,7 +1882,8 @@ function planner.Current(station, ware)
       else
         local prod, cons = processingBalance(cat, e.macro, ware)
         production, consumption = production + prod, consumption + cons
-        housed = housed + (((moduleEntry(cat, e.macro) or {}).needs or {})[ware] or 0)
+        local entry = moduleEntry(cat, e.macro)
+        if entry and entry.needs then room[entry.race] = (room[entry.race] or 0) + entry.capacity end
       end
     end
     -- the engine still counts what the plan takes out, at the workforce of now, converters nominal; processing modules it never did,
@@ -1882,7 +1905,7 @@ function planner.Current(station, ware)
     end
     production, consumption = production - math.min(outMade, engineMade), consumption - math.min(outUsed, math.max(0, engineUse))
     -- a habitat taken out: no more residents than the ones that stay can house
-    if unhoused then workforceUse = math.min(workforceUse, housed) end
+    if unhoused then workforceUse = residentsUse(station, ware, room) end
   else
     for _, module in ipairs(GetProductionModules(station) or {}) do count(GetComponentData(module, "macro"), true) end
     local n = C.GetNumStationModules(station, false, false)

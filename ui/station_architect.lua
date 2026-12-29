@@ -1208,7 +1208,7 @@ function sab.OfferPlot(run)
     run.phase = "begin"
     return
   end
-  run.skipped = noRoom and noRoom[1] or 0
+  run.skipped, run.skippedBays = noRoom and noRoom[1] or 0, noRoom and noRoom.bays
   run.offer, run.phase = offer, "confirm"
   sab.expanded, sab.panelDirty = true, true
 end
@@ -2337,7 +2337,7 @@ function sab.StopRun(reason, failed)
     plot.finish()
   end
   plot.flush()
-  sab.lastRun = { placed = run.placed, failed = run.failed, error = failed or nil, skipped = (run.skipped or 0) > 0 and run.skipped or nil,
+  sab.lastRun = { placed = run.placed, failed = run.failed, error = failed or nil, skipped = (run.skipped or 0) > 0 and run.skipped or nil, skippedBays = run.skippedBays,
     stopped = reason ~= nil and reason ~= "finished", plain = run.plainTaken }
   -- the panel folds to its title and this result until expanded
   sab.expanded, sab.panelDirty = false, true
@@ -2658,14 +2658,26 @@ local function baysOf(ctx, macro)
   return sab.planner.ModuleCount(ctx.station, macro)
 end
 
--- Adds the owned bay kinds the station has, built or planned, after the target's bays.
+-- Adds the owned bay kinds the station has, built or planned, after the target's bays. One the player has not changed (count still
+-- read) goes down with the station's.
 local function stationBays(t, cat, ctx)
   for _, e in ipairs(cat.build) do
-    if not t.bays[e.macro] then
-      local have = baysOf(ctx, e.macro)
+    local b, have = t.bays[e.macro], baysOf(ctx, e.macro)
+    if not b and have > 0 then
+      t.bays[e.macro] = { count = have, read = have, rates = {} }
+      t.bayOrder[#t.bayOrder + 1] = e.macro
+    elseif b and b.read == b.count and have < b.read then
+      local set = false
+      for _, s in pairs(b.rates) do set = set or s.set end
       if have > 0 then
-        t.bays[e.macro] = { count = have, rates = {} }
-        t.bayOrder[#t.bayOrder + 1] = e.macro
+        b.count, b.read = have, have
+      elseif set then
+        b.read = nil
+      else
+        t.bays[e.macro] = nil
+        for i, m in ipairs(t.bayOrder) do
+          if m == e.macro then table.remove(t.bayOrder, i) break end
+        end
       end
     end
   end
@@ -2987,12 +2999,18 @@ local function nextSteps(last)
   return text
 end
 
+-- the docks, piers and build modules left out, the build modules by name
+local function skippedText(last)
+  if not last.skipped then return "" end
+  local text = ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped)
+  return last.skippedBays and text .. ". " .. string.format(tostring(ReadText(PAGE, 217)), last.skippedBays) or text
+end
+
 local function placedText(last)
   local line = string.format(tostring(ReadText(PAGE, last.stopped and 182 or 179)), last.placed)
   if last.failed > 0 then line = line .. ", " .. string.format(tostring(ReadText(PAGE, 180)), last.failed) end
   if last.plain then line = line .. ". " .. tostring(ReadText(PAGE, 235)) end
-  if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
-  return line .. nextSteps(last)
+  return line .. skippedText(last) .. nextSteps(last)
 end
 
 -- Text id with the numbers of the docks, piers and build modules without room, the build modules by name.
@@ -3010,8 +3028,7 @@ local function resultText(last)
   if last.noRoom then return noRoomText(164, last.noRoom) end
   if not (last.error or last.changed) then return last.stopped and last.placed == 0 and ReadText(PAGE, 211) or placedText(last) end
   local line = string.format(tostring(ReadText(PAGE, last.error and 167 or 154)), last.placed, last.failed)
-  if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
-  return line .. nextSteps(last)
+  return line .. skippedText(last) .. nextSteps(last)
 end
 
 -- a result the player has to act on: another layout, a larger plot, a look at the log
@@ -3040,12 +3057,16 @@ end
 -- Whether the Ships tab has nothing to offer: no bay blueprint and none planned.
 local function noBays(form, choices) return form == "ships" and choices ~= nil and #choices.bays == 0 and #sab.target.bayOrder == 0 end
 
+-- Whether a plan places a module: a ship rate the station already covers adds none.
+local function placesAny(plan) return plan ~= nil and plan.adds and #sab.planner.Bill(plan) > 0 end
+
 -- why Run is off on a form: nothing chosen yet, nothing above what the station has, or nothing left to place; nil when the bill has a module
 local function idleHint(form, plan, choices)
   if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or nil end
   if plan and plan.adds and #sab.planner.Bill(plan) == 0 then
     if next(plan.excluded or {}) then return ReadText(PAGE, 233) end
     if plan.noHabitat then return ReadText(PAGE, 234) end
+    return ReadText(PAGE, 188)
   end
   if noBays(form, choices) then return ReadText(PAGE, 232) end
   if plan == nil or plan.adds then return nil end
@@ -3515,12 +3536,15 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
   end
   table.sort(wares, function(a, b) return sab.planner.Ware(a).name < sab.planner.Ware(b).name end)
   -- all the station then uses more of than it makes, its own balance now included
-  local bought = {}
-  for _, w in ipairs(wares) do
-    local net = (plan.produced[w] or 0) - plan.consumed[w]
+  local bought, all = {}, {}
+  for w in pairs(plan.consumed) do all[w] = true end
+  if ctx.station and plan.adds then sab.planner.UsedWares(ctx.station, ctx.set, all) end
+  for w in pairs(all) do
+    local net = (plan.produced[w] or 0) - (plan.consumed[w] or 0)
     if ctx.station then net = net + sab.planner.Current(ctx.station, w).net + (plan.lacks and plan.lacks.wares[w] or 0) end
-    if net <= -1 and not isUnknown[w] then bought[#bought + 1] = sab.planner.Ware(w).name end
+    if net <= -1 and not isUnknown[w] and not sab.planner.Ware(w).processed then bought[#bought + 1] = sab.planner.Ware(w).name end
   end
+  table.sort(bought)
   if #bought > 0 then line(string.format(tostring(ReadText(PAGE, 206)), table.concat(bought, ", "))) end
   for _, w in ipairs(wares) do
     row = ptable:addRow(true, {})
@@ -3908,7 +3932,7 @@ function sab.DisplayPanel()
     button(12, ReadText(PAGE, 104), true, function() sab.StopRun("stopped") end)
   elseif target then
     -- nothing to add: every goal is at what the station has
-    local adds = plan ~= nil and plan.adds and #sab.planner.Bill(plan) > 0
+    local adds = placesAny(plan)
     button(4, ReadText(PAGE, 103), function() return adds and sab.run == nil and not sab.RoomChecking() and sab.RouteOk() end, sab.RunTarget,
       not adds and plan and idleHint(sab.tab, plan, form.choices) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
     button(4, ReadText(PAGE, 105), sab.CanOptimizePlot(), sab.OptimizePlot, ReadText(PAGE, 201))
@@ -3998,8 +4022,9 @@ function sab.DisplayDialog()
   nextY = sab.RoomBar(frame, tabOrder, nextY, buttonHeight)
   local btable = frame:addTable(2, { tabOrder = tabOrder + 1, highlightMode = "off", reserveScrollBar = false, y = nextY })
   local row = btable:addRow(true, {})
-  row[1]:createButton({ height = buttonHeight, active = plan ~= nil and plan.adds and not sab.RoomChecking(),
-    mouseOverText = ReadText(PAGE, sab.RoomChecking() and 192 or 209) }):setText(ReadText(1001, 9231), { halign = "center" })
+  local adds = placesAny(plan)
+  row[1]:createButton({ height = buttonHeight, active = adds and not sab.RoomChecking(),
+    mouseOverText = not adds and plan and idleHint(d.form, plan, form.choices) or ReadText(PAGE, sab.RoomChecking() and 192 or 209) }):setText(ReadText(1001, 9231), { halign = "center" })
   row[1].handlers.onClick = sab.ConfirmDialog
   row[2]:createButton({ height = buttonHeight }):setText(ReadText(1001, 64), { halign = "center" })
   row[2].handlers.onClick = sab.CloseDialog
