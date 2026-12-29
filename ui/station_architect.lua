@@ -1204,11 +1204,12 @@ function sab.OfferPlot(run)
       box.min[1] / 1000, box.max[1] / 1000, box.min[2] / 1000, box.max[2] / 1000, box.min[3] / 1000, box.max[3] / 1000)
     offer.pos, offer.neg, offer.change, offer.size, offer.price = pos, neg, change, size, price
   end
+  -- before the way out: a run packed again keeps nothing of its first pack
+  run.skipped, run.skippedBays = noRoom and noRoom[1] or 0, noRoom and noRoom.bays
   if offer.price <= 0 and not (noRoom or offer.large) then
     run.phase = "begin"
     return
   end
-  run.skipped, run.skippedBays = noRoom and noRoom[1] or 0, noRoom and noRoom.bays
   run.offer, run.phase = offer, "confirm"
   sab.expanded, sab.panelDirty = true, true
 end
@@ -2659,14 +2660,14 @@ local function baysOf(ctx, macro)
 end
 
 -- Adds the owned bay kinds the station has, built or planned, after the target's bays. One the player has not changed (count still
--- read) goes down with the station's.
+-- read) follows the station's.
 local function stationBays(t, cat, ctx)
   for _, e in ipairs(cat.build) do
     local b, have = t.bays[e.macro], baysOf(ctx, e.macro)
     if not b and have > 0 then
       t.bays[e.macro] = { count = have, read = have, rates = {} }
       t.bayOrder[#t.bayOrder + 1] = e.macro
-    elseif b and b.read == b.count and have < b.read then
+    elseif b and b.read == b.count and have ~= b.read then
       local set = false
       for _, s in pairs(b.rates) do set = set or s.set end
       if have > 0 then
