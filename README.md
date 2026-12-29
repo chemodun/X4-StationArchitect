@@ -210,6 +210,7 @@ In the game's Extension Options, the Station Architect page has five settings:
   - Needs Extra UI API 1.08 or higher
   - "Keep storage hours for later stations" is now the option **Storage hours**
   - Layout **Small plot** is now called **Compact**
+  - Translations of all languages brought in line with the new texts
 - Removed
   - Layout **Long**: **Cube** and **Compact** need less plot; where it was chosen, **Cube** takes its place
 - Fixed

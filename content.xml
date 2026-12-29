@@ -14,49 +14,49 @@
     description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is built until you press Confirm."></text>
   <!-- French -->
   <text language="33"
-    description="Indiquez au menu de construction ce que votre station doit produire ou construire : cette extension détermine chaque module nécessaire et les place en un seul bloc compact. Rien n'est acheté avant que vous n'appuyiez sur Confirmer."></text>
+    description="Indiquez au menu de construction ce que votre station doit produire ou construire : cette extension détermine tous les modules nécessaires et les place en un seul bloc compact. Rien n'est construit avant que vous n'appuyiez sur Confirmer."></text>
   <!-- Spanish -->
   <text language="34"
-    description="Indica al menú de construcción qué debe producir o construir tu estación: esta extensión calcula todos los módulos necesarios y los coloca como un único bloque compacto. No se compra nada hasta que pulses Confirmar."></text>
+    description="Indica al menú de construcción qué debe producir o construir tu estación: esta extensión calcula todos los módulos necesarios y los coloca como un único bloque compacto. No se construye nada hasta que pulses Confirmar."></text>
   <!-- Italian -->
   <text language="39"
-    description="Indica al menu di costruzione cosa deve produrre o costruire la tua stazione: questa estensione calcola tutti i moduli necessari e li posiziona in un unico blocco compatto. Non si acquista nulla finché non premi Conferma."></text>
+    description="Indica al menu di costruzione cosa deve produrre o costruire la tua stazione: questa estensione calcola tutti i moduli necessari e li posiziona in un unico blocco compatto. Non si costruisce nulla finché non premi Conferma."></text>
   <!-- Czech -->
   <text language="42"
-    description="Řekněte nabídce stavby, co má vaše stanice vyrábět nebo stavět: toto rozšíření spočítá všechny potřebné moduly a umístí je jako jeden kompaktní blok. Nic se nekoupí, dokud nestisknete tlačítko Potvrďte."></text>
+    description="Řekněte nabídce stavby, co má vaše stanice vyrábět nebo stavět: toto rozšíření spočítá všechny potřebné moduly a umístí je jako jeden kompaktní blok. Nic se nezačne stavět, dokud nestisknete tlačítko Potvrďte."></text>
   <!-- English -->
   <text language="44"
     description="Tell the build menu what your station should produce or build: this extension works out every module needed and places them as one compact block. Nothing is built until you press Confirm."></text>
   <!-- Polish -->
   <text language="48"
-    description="Powiedz menu budowy, co twoja stacja ma produkować lub budować: to rozszerzenie wylicza wszystkie potrzebne moduły i umieszcza je jako jeden zwarty blok. Nic nie zostanie kupione, dopóki nie naciśniesz Potwierdź."></text>
+    description="Powiedz menu budowy, co twoja stacja ma produkować lub budować: to rozszerzenie wylicza wszystkie potrzebne moduły i umieszcza je jako jeden zwarty blok. Nic nie zostanie zbudowane, dopóki nie naciśniesz Potwierdź."></text>
   <!-- German -->
   <text language="49"
-    description="Sagen Sie dem Baumenü, was Ihre Station produzieren oder bauen soll: Diese Erweiterung ermittelt jedes benötigte Modul und platziert alle als einen kompakten Block. Gekauft wird erst, wenn Sie auf Übernehmen klicken."></text>
+    description="Sagen Sie dem Baumenü, was Ihre Station produzieren oder bauen soll: Diese Erweiterung ermittelt jedes benötigte Modul und platziert alle als einen kompakten Block. Gebaut wird erst, wenn Sie auf Übernehmen klicken."></text>
   <!-- Portuguese -->
   <text language="55"
-    description="Diga ao menu de construção o que sua estação deve produzir ou construir: esta extensão calcula todos os módulos necessários e os coloca como um único bloco compacto. Nada é comprado até você pressionar Confirmar."></text>
+    description="Diga ao menu de construção o que sua estação deve produzir ou construir: esta extensão calcula todos os módulos necessários e os coloca como um único bloco compacto. Nada é construído até você pressionar Confirmar."></text>
   <!-- Japanese -->
   <text language="81"
-    description="ステーションで生産または建造したいものを建造メニューに指定すると、このエクステンションが必要なモジュールをすべて割り出し、1つのコンパクトなブロックとして配置します。「確定」を押すまで何も購入されません。"></text>
+    description="ステーションで生産または建造したいものを建造メニューに指定すると、このエクステンションが必要なモジュールをすべて割り出し、1つのコンパクトなブロックとして配置します。「確定」を押すまで何も建造されません。"></text>
   <!-- Korean -->
   <text language="82"
-    description="스테이션이 생산하거나 건조할 것을 건설 메뉴에 알려 주면, 이 확장이 필요한 모든 모듈을 계산해 하나의 컴팩트한 블록으로 배치합니다. '승인'을 누르기 전에는 아무것도 구매되지 않습니다."></text>
+    description="스테이션이 생산하거나 건조할 것을 건설 메뉴에 알려 주면, 이 확장이 필요한 모든 모듈을 계산해 하나의 컴팩트한 블록으로 배치합니다. '승인'을 누르기 전에는 아무것도 건설되지 않습니다."></text>
   <!-- Chinese Simplified -->
   <text language="86"
-    description="告诉建造菜单你的空间站要生产或建造什么：本扩展会算出所需的全部模块，并将它们布置成一个紧凑的整体。在你按下“确认”之前不会购买任何东西。"></text>
+    description="告诉建造菜单你的空间站要生产或建造什么：本扩展会算出所需的全部模块，并将它们布置成一个紧凑的整体。在你按下“确认”之前不会建造任何东西。"></text>
   <!-- Chinese Traditional -->
   <text language="88"
-    description="告訴建造選單你的空間站要生產或建造什麼：本擴充會算出所需的全部模塊，並將它們佈置成一個緊湊的整體。在你按下「確認」之前不會購買任何東西。"></text>
+    description="告訴建造選單你的空間站要生產或建造什麼：本擴充會算出所需的全部模塊，並將它們佈置成一個緊湊的整體。在你按下「確認」之前不會建造任何東西。"></text>
   <!-- Turkish -->
   <text language="90"
-    description="İnşaat menüsüne istasyonunuzun ne üretmesi veya inşa etmesi gerektiğini söyleyin: bu eklenti gereken her modülü hesaplar ve hepsini tek bir kompakt blok olarak yerleştirir. Onayla'ya basana kadar hiçbir şey satın alınmaz."></text>
+    description="İnşaat menüsüne istasyonunuzun ne üretmesi veya inşa etmesi gerektiğini söyleyin: bu eklenti gereken her modülü hesaplar ve hepsini tek bir kompakt blok olarak yerleştirir. &quot;Confirm&quot; düğmesine basana kadar hiçbir şey inşa edilmez."></text>
   <!-- Bulgarian -->
   <text language="359"
-    description="Кажете на менюто за строеж какво да произвежда или строи вашата станция: това разширение изчислява всеки нужен модул и ги поставя като един компактен блок. Нищо не се купува, докато не натиснете Потвърди."></text>
+    description="Кажете на менюто за строеж какво да произвежда или строи вашата станция: това разширение изчислява всички нужни модули и ги поставя като един компактен блок. Нищо не се строи, докато не натиснете Потвърди."></text>
   <!-- Ukrainian -->
   <text language="380"
-    description="Скажіть меню будівництва, що має виробляти або будувати ваша станція: це розширення розраховує кожен потрібний модуль і розміщує їх як один компактний блок. Нічого не купується, доки ви не натиснете Підтвердити."></text>
+    description="Скажіть меню будівництва, що має виробляти або будувати ваша станція: це розширення розраховує кожен потрібний модуль і розміщує їх як один компактний блок. Нічого не будується, доки ви не натиснете Підтвердити."></text>
   <dependency version="800"></dependency>
   <dependency id="ws_2042901274" optional="false" name="SirNukes Mod Support APIs" version="195"></dependency>
   <dependency id="ws_3715253556" optional="false" name="Options Helper" version="130"></dependency>
