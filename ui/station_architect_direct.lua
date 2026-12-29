@@ -30,7 +30,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     ruin = 7, cap = 11, wide = 0.02, ep = 0.2, mv = 0.25, etry = 30, emax = 12, arm = 1, blink = 0.02,
     -- the search: starts and shapes, each one's share of the work, the temperature from t0 to t2 over ph, the first limit of connectors (times the
     -- lower bound), its fall, the share without success that raises it, the share after which the plot grows, the share spent on at the lower bound, rounds between two roots
-    starts = 8, shapes = 3, share = 0.02, t0 = 0.6, t2 = 0.35, ph = 0.02, lim0 = 1.5, drop = 0.35, stall = 0.05, widen = 0.4, stay = 0.1, rr = 500, big = 4,
+    starts = 8, shapes = 3, share = 0.02, t0 = 0.6, t2 = 0.35, ph = 0.02, lim0 = 1.5, drop = 0.35, stall = 0.02, widen = 0.4, stay = 0.02, rr = 500, big = 4,
     -- the caches' most: nodes put down, candidates, poses
     log = 2000, cands = 15000, poses = 6000,
   }
@@ -942,7 +942,10 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     jr = {}
     recreate(true)
     E, esoft = energy(), soft()
-    if #pool == 0 then save(conns + soft()) end
+    if #pool == 0 then
+      save(conns + soft())
+      if conns <= LOW and not over then goal.lowAt = goal.lowAt or W / TOTAL end
+    end
   end
   local function keep() -- the state as it stands
     local s =
@@ -1056,6 +1059,10 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       local t = W / TOTAL
       if t >= to or goal.done or HASTE and best then break end
       local now = t
+      if goal.lowAt and now - goal.lowAt > P.stay then
+        goal.done = true
+        break
+      end
       if HASTE then LIMIT = huge end
       t = (t - from) / P.ph
       if not best or over then -- no plan yet: first any number of connectors, then a larger plot
@@ -1212,13 +1219,10 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
         end
         if #pool == 0 then
           save(conns + soft())
-          if conns <= LOW and not over then
-            goal.lowAt = goal.lowAt or now
-            goal.done = now - goal.lowAt > P.stay
-          end
+          if conns <= LOW and not over then goal.lowAt = goal.lowAt or now end
           if conns < goal.mine and conns > 0 then
             goal.mine, goal.since = conns, now
-            LIMIT = max(min(LOW, conns - 1), conns - max(1, floor((conns - LOW) * P.drop + 0.5)))
+            LIMIT = max(LOW, conns - max(1, floor((conns - LOW) * P.drop + 0.5)))
             for _, it in ipairs(items) do
               it.w = it.w0
             end
