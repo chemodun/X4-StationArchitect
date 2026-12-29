@@ -51,11 +51,11 @@
       <t id="159">%s \(now %s\)</t>
       <t id="162">%s resupplies per hour \(now %s\)</t>
       <t id="163">Placement failed twice at %s, every placed module was removed</t>
-      <t id="164">%s of %s docks and piers find no room within the %s km plot limit: nothing placed</t>
+      <t id="164">%s of %s docks, piers and build modules find no room within the %s km plot limit: nothing placed</t>
       <t id="166">Additional plot licence fee</t>
       <t id="167">Stopped by an error, see the log: %s placed, %s failed</t>
-      <t id="168">%s of %s docks and piers find no room within the %s km plot limit. Continue without them?</t>
-      <t id="169">%s docks and piers left out for lack of room</t>
+      <t id="168">%s of %s docks, piers and build modules find no room within the %s km plot limit. Continue without them?</t>
+      <t id="169">%s docks, piers and build modules left out for lack of room</t>
       <t id="170">%s: room around the station for %s of the %s the trade needs</t>
       <t id="172">Checking the room around the station</t>
       <t id="173">A saved plan can be loaded again when the run of Station Architect ends</t>
@@ -103,7 +103,8 @@
       <t id="213">Build cost: at least %s</t>
       <t id="214">The build wares of the listed modules at the station's buy prices, which start at the maximum. Connection modules, equipment and a plot licence come on top</t>
       <t id="215">Build time: at least %s</t>
-      <t id="216">A station builds one module after the other. Every connection module adds a minute; missing wares or a builder ship with few drones make it longer</t>
+      <t id="216">A station builds one module after the other. Every connection module adds a minute or two; missing wares or a builder ship with few drones make it longer</t>
+      <t id="217">Build modules among them: %s</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">No blueprint of a pier</t>

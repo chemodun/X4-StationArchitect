@@ -619,7 +619,7 @@ local function workforceFraction(container)
   return w.optimal > 0 and math.min(1, w.current / w.optimal) or 1
 end
 
--- The build method a station's yard applies: its own setting, else the player's global one.
+-- The build method a station's yard or a build storage applies: its own setting, else the player's global one.
 local function stationBuildMethod(station)
   local setting = station and station ~= 0 and ffi.string(C.GetContainerBuildMethod(station)) or ""
   if setting == "" then setting = ffi.string(C.GetPlayerBuildMethod()) end
@@ -663,9 +663,9 @@ end
 -- A builder ship with enough drones takes a module's ware seconds rounded up to a minute, one module at a time.
 local MODULE_STEP = 60
 
--- The least seconds a bill takes to build at the station (nil or 0: a new one), its connection modules on top.
-function planner.BuildSeconds(bill, station)
-  local setting, sum = stationBuildMethod(station), 0
+-- The least seconds a bill takes to build by the method set at the build storage (nil: the player's), its connection modules on top.
+function planner.BuildSeconds(bill, storage)
+  local setting, sum = stationBuildMethod(storage), 0
   for _, b in ipairs(bill) do
     if not b.excluded then sum = sum + b.count * MODULE_STEP * ceil(wareSeconds(GetMacroData(b.macro, "ware"), setting) / MODULE_STEP) end
   end

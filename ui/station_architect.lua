@@ -1168,6 +1168,13 @@ function sab.OfferPlot(run)
   local g = run.grid
   local noRoom = g and g.dockFailed > 0 and { g.dockFailed, g.dockTotal } or nil
   if noRoom then
+    local bays, lost = {}, {}
+    for it in pairs(g.dockLost) do
+      if IsMacroClass(it.macro, "buildmodule") then lost[it.macro] = (lost[it.macro] or 0) + 1 end
+    end
+    for macro, n in pairs(lost) do bays[#bays + 1] = n .. " x " .. tostring(GetMacroData(macro, "name")) end
+    table.sort(bays)
+    noRoom.bays = bays[1] and table.concat(bays, ", ") or nil
     -- offered only while the station keeps a pier and a dock (standing modules count), else nothing is placed
     local piers, docks = 0, 0
     local function count(macro)
@@ -2988,13 +2995,19 @@ local function placedText(last)
   return line .. nextSteps(last)
 end
 
+-- Text id with the numbers of the docks, piers and build modules without room, the build modules by name.
+local function noRoomText(id, noRoom)
+  local text = string.format(tostring(ReadText(PAGE, id)), noRoom[1], noRoom[2], plot.limitText())
+  return noRoom.bays and text .. (id == 164 and ". " or " ") .. string.format(tostring(ReadText(PAGE, 217)), noRoom.bays) or text
+end
+
 local function resultText(last)
   if last.declined then return ReadText(PAGE, 143) end
   if last.noLayout then return ReadText(PAGE, last.noKit and 178 or 174) end
   if last.large then return ReadText(PAGE, 177) end
   if last.failedTwice then return string.format(tostring(ReadText(PAGE, 163)), last.failedTwice) end
   if last.tooLarge then return string.format(tostring(ReadText(PAGE, 147)), last.tooLarge, plot.kmText(last.limit)) end
-  if last.noRoom then return string.format(tostring(ReadText(PAGE, 164)), last.noRoom[1], last.noRoom[2], plot.limitText()) end
+  if last.noRoom then return noRoomText(164, last.noRoom) end
   if not (last.error or last.changed) then return last.stopped and last.placed == 0 and ReadText(PAGE, 211) or placedText(last) end
   local line = string.format(tostring(ReadText(PAGE, last.error and 167 or 154)), last.placed, last.failed)
   if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
@@ -3045,7 +3058,7 @@ end
 local function progressDetail()
   local run = sab.run
   local o = run and run.phase == "confirm" and run.offer
-  if o and o.noRoom then return string.format(tostring(ReadText(PAGE, 168)), o.noRoom[1], o.noRoom[2], plot.limitText()) end
+  if o and o.noRoom then return noRoomText(168, o.noRoom) end
   if o and o.large then
     local text = string.format(tostring(ReadText(PAGE, 176)), o.large[1], o.large[2], o.large[3])
     if o.price > 0 then
@@ -3443,7 +3456,8 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
     local money = ConvertMoneyString(cost, false, true, 0, true) .. " " .. ReadText(1001, 101)
     ptable:addRow(false, { fixed = true })[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 213)), money), { mouseOverText = ReadText(PAGE, 214) })
   end
-  local known, seconds = pcall(sab.planner.BuildSeconds, bill, ctx.station)
+  local storage = ctx.station and sab.menu.buildstorage ~= 0 and sab.menu.buildstorage or nil
+  local known, seconds = pcall(sab.planner.BuildSeconds, bill, storage)
   if known and seconds > 0 then
     local time = ConvertTimeString(seconds, ReadText(1001, 207))
     ptable:addRow(false, { fixed = true })[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 215)), time), { mouseOverText = ReadText(PAGE, 216) })
