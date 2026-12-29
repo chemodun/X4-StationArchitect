@@ -192,7 +192,7 @@ In the game's Extension Options, the Station Architect page has five settings:
 
 ## Changelog
 
-### [Unreleased]
+### [2.50] - 2026-12-29
 
 - Added
   - Layout **Fewer connectors** for new stations: modules snap directly onto each other
