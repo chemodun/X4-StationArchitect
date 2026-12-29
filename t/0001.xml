@@ -102,6 +102,8 @@
       <t id="212">Module %s of %s</t>
       <t id="213">Build cost: at least %s</t>
       <t id="214">The build wares of the listed modules at the station's buy prices, which start at the maximum. Connection modules, equipment and a plot licence come on top</t>
+      <t id="215">Build time: at least %s</t>
+      <t id="216">A station builds one module after the other. Every connection module adds a minute; missing wares or a builder ship with few drones make it longer</t>
 
       <!-- Warnings of a plan (220) -->
       <t id="220">No blueprint of a pier</t>
@@ -138,9 +140,9 @@
       <t id="90012">Small plot</t>
       <t id="90014">How a run arranges the modules. The panel remembers the choice; Fewer connectors is offered for new stations only</t>
       <t id="90015">Fewer connectors</t>
-      <t id="90016">A square base, as close to a cube as modules and docks allow. An upgrade grows on the shorter side of the station</t>
-      <t id="90017">A base for a small plot, up to 2.5 times as long as wide</t>
-      <t id="90019">Modules snap onto each other, with fewer connection modules. Takes longer, a minute or more for a large station; harder to extend and may need a larger plot</t>
+      <t id="90016">A square base, as close to a cube as modules and docks allow. Extra-large modules, where they fit, usually make it faster to build, but the plot larger. An upgrade grows on the shorter side</t>
+      <t id="90017">The smallest plot: a base up to 2.5 times as long as wide, no extra-large modules. Can take longer to build than Cube</t>
+      <t id="90019">Modules snap onto each other, with few connection modules or none. The calculation takes longer, a minute or more for a large station; harder to extend, and the plot is often larger</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debug</t>

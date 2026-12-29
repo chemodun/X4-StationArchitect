@@ -660,6 +660,18 @@ local function wareSeconds(ware, setting)
   return method and methodInfo(ware, method).productiontime or 0
 end
 
+-- A builder ship with enough drones takes a module's ware seconds rounded up to a minute, one module at a time.
+local MODULE_STEP = 60
+
+-- The least seconds a bill takes to build at the station (nil or 0: a new one), its connection modules on top.
+function planner.BuildSeconds(bill, station)
+  local setting, sum = stationBuildMethod(station), 0
+  for _, b in ipairs(bill) do
+    if not b.excluded then sum = sum + b.count * MODULE_STEP * ceil(wareSeconds(GetMacroData(b.macro, "ware"), setting) / MODULE_STEP) end
+  end
+  return sum
+end
+
 -- macro .. method -> { seconds, equipment, refill }: each preset is generated once per game load
 local shipBuilds = {}
 -- sizes .. race .. method -> shipResources' results, valid while the owned blueprint count stays

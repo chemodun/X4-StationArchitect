@@ -3428,7 +3428,7 @@ local function buildCost(ctx, bill)
 end
 sab.BuildCost = buildCost
 
--- The preview's lines in one scrolling table under a fixed header with the number of modules and their cost: the warnings, the modules with their
+-- The preview's lines in one scrolling table under a fixed header with the number of modules, their cost and build time: the warnings, the modules with their
 -- "make it" boxes, the workforce and the hourly balance. Returns the y below it.
 local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx, dirty, form, tables, tops)
   local t, cat, plan = form.t, form.cat, form.plan
@@ -3442,6 +3442,11 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
   if cost > 0 then
     local money = ConvertMoneyString(cost, false, true, 0, true) .. " " .. ReadText(1001, 101)
     ptable:addRow(false, { fixed = true })[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 213)), money), { mouseOverText = ReadText(PAGE, 214) })
+  end
+  local known, seconds = pcall(sab.planner.BuildSeconds, bill, ctx.station)
+  if known and seconds > 0 then
+    local time = ConvertTimeString(seconds, ReadText(1001, 207))
+    ptable:addRow(false, { fixed = true })[1]:setColSpan(4):createText(string.format(tostring(ReadText(PAGE, 215)), time), { mouseOverText = ReadText(PAGE, 216) })
   end
   local function line(text, color)
     ptable:addRow(true, {})[1]:setColSpan(4):createText(text, { color = color, wordwrap = true })
@@ -3513,12 +3518,12 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
 end
 
 -- The heights the form's scrolling parts get in the room from y to bottom: rows of the goals or bays and pixels of the settings. The
--- preview keeps its header, the cost and PREVIEW_ROWS lines first, then the goals give way down to two rows, then the settings scroll.
+-- preview keeps its header, the cost, the build time and PREVIEW_ROWS lines first, then the goals give way down to two rows, then the settings scroll.
 local PREVIEW_ROWS = 6
 local function shareRoom(room, listRows, settingRows, otherHeight, rowHeight)
   local textRow = Helper.scaleY(Helper.standardTextHeight) + Helper.borderSize
   -- a scrolling table with fixed rows is not drawn below those and the widget's 35 pixels of scroll bar
-  local least = Helper.scaleY(Helper.subHeaderHeight) + 2 * Helper.borderSize + textRow + math.max(PREVIEW_ROWS * textRow, 40)
+  local least = Helper.scaleY(Helper.subHeaderHeight) + 2 * Helper.borderSize + 2 * textRow + math.max(PREVIEW_ROWS * textRow, 40)
   local free = room - otherHeight - least
   local list = math.min(listRows, MAX_GOAL_ROWS)
   list = math.max(math.min(list, 2), math.min(list, math.floor(free / rowHeight) - settingRows))
