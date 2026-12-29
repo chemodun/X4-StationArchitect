@@ -2675,10 +2675,10 @@ local function targetChoices(cat, ctx)
   sortedByText(specials)
   if not (t.newSpecial and cat.byMacro[t.newSpecial] and not added[t.newSpecial]) then t.newSpecial = specials[1] and specials[1].id end
   local habitats, races, makers, moduleRaces = {}, {}, {}, {}
-  for _, e in ipairs(cat.habitation) do habitats[e.race] = (habitats[e.race] or 0) + 1 end
+  for _, e in ipairs(cat.habitation) do if not e.huge then habitats[e.race] = (habitats[e.race] or 0) + 1 end end
   for _, group in ipairs({ "production", "processing", "storage", "dock" }) do
     for _, e in ipairs(cat[group]) do
-      for r in pairs(e.races) do makers[r] = true end
+      for r in pairs(e.huge and {} or e.races) do makers[r] = true end
     end
   end
   -- every race, met or not (GetLibrary lists the met ones only); a race without owned modules stays out

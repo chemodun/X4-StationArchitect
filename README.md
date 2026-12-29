@@ -24,7 +24,7 @@ Tell the build menu what your station should produce or build: this extension wo
 - Works on the Windows game and on the native Linux game. On both the game versions 8.00 and 9.00 are known. The Windows game running on Linux through Proton or Wine should work as on Windows.
 - Verified on the 8.00 and 9.00 builds of the game, Windows and native Linux. On a build it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and **Place modules** stays off; nothing else in the build menu changes.
 - The plot is limited to the game's 20 km (the option **Largest plot** allows up to 40 km), or to the size it has when it is larger: a layout that needs more is refused before anything is placed. Piers and dock areas are capped at the room around the station within that limit, so a station whose trade needs more gets fewer.
-- Extralarge modules are never planned. Vanilla has none among its blueprints; some total conversions add station-sized ones, and the plan takes the smaller modules instead.
+- Extra-large modules are planned only as habitats and storage: when the plan fills at least 70 % of the module and it takes at most five times the space per worker or per m³ of the largest ordinary module of its race, in the layout **Small plot** no more space than that one. Other extra-large modules, which some total conversions add, are never planned.
 - Ship build times assume the station has its build drones; a shipyard without them builds several times slower than planned.
 - Docks and storage are sized for a target's whole output, as if all of it sells. A module far above vanilla rates (some modded mining modules make millions of units per hour) can then bring dozens of piers, dock areas and storage modules when its ware is a target, an existing station's starting target included; the docks stop at the room around the station. Pick a smaller kind of module in the ware list where it offers one, or lower the **Docking** sliders and **Storage, hours** to the trade you expect.
 - Such a module that only feeds the production chain runs part-time and gets a warning, but **Workforce** still houses all its workers; if a smaller variant is among your blueprints, the plan takes that one.
@@ -195,6 +195,7 @@ In the game's Extension Options, the Station Architect page has five settings:
   - Works on the native Linux version of the game, 8.00 too
   - The panel shows the least a plan costs to build before anything is placed, and the sunlight it reckons with
 - Changed
+  - Extra-large habitats and storage (as the Argon Housing Spire) are planned too when they are filled well and not oversized
   - The layout is chosen in the panel and the map dialog, no longer in the options
   - When a layout does not work out, the panel stays open, gives the reason and names the other layouts to try
   - The result of a run says what is left to do, and the panel says why the button is off

@@ -80,6 +80,9 @@ local planner = {
   anyShort = false,          -- a module race without a short pier takes another race's
   livingStart = 0.3,          -- share of the turns done before the habitats and what only feeds them
   idleFactor = 10,            -- a producer over this many times its demand: a better fit, else a warning
+  hugeLoad = 0.7,             -- an extra-large habitat or storage: the least share of it the plan fills
+  hugeBody = 5,               -- and the most space per capacity, in times the largest regular one's; hugeSmall in the layout Small plot
+  hugeSmall = 1,
   -- set -> catalogue of owned module blueprints
   catalogue = {},
   -- ware -> { name, transport, volume }
@@ -297,11 +300,13 @@ function planner.Catalogue(set, refresh)
   for _, group in ipairs(CATALOGUE_GROUPS) do
     cat[group] = {}
     for _, macro in ipairs(blueprints(set, LIBS[group])) do
-      -- station-sized modules (total conversions) are beyond the grid: never planned
-      if GetMacroData(macro, "size") == "extralarge" then
+      -- station-sized modules (total conversions) are beyond the grid: only habitats and storages worth their space (takeHuge)
+      local huge = GetMacroData(macro, "size") == "extralarge"
+      if huge and group ~= "habitation" and group ~= "storage" then
         extralarge[#extralarge + 1] = macro
       else
         local e = entryOf(group, LIBS[group], macro)
+        e.huge = huge
         cat[group][#cat[group] + 1] = e
         cat.byMacro[macro] = e
       end
@@ -544,6 +549,33 @@ local function fitting(cands, need)
     if e.capacity <= planner.idleFactor * need then out[#out + 1] = e end
   end
   return #out > 0 and out or cands
+end
+
+local function regular(e) return not e.huge end
+
+-- m3 of a module's box per capacity; nil without a size
+local function bodyPerCapacity(e)
+  local s = sab.sizes[e.macro]
+  local body = s and s.maxX > 0 and s.maxY > 0 and s.maxZ > 0 and 8 * s.maxX * s.maxY * s.maxZ
+  return body and body / e.capacity or nil
+end
+
+-- Adds the extra-large modules of list that hugeLoad and hugeBody allow beside cands (the regular ones, largest first) and returns
+-- the need they leave.
+local function takeHuge(list, race, filter, cands, need, counts)
+  local body = #cands > 0 and bodyPerCapacity(cands[1])
+  if not body then return need end
+  local most = body * (sab.Layout(true) == "box" and planner.hugeSmall or planner.hugeBody)
+  local t = tier(cands[1], race)
+  for _, e in ipairs(candidates(list, race, function(h) return h.huge and tier(h, race) == t and (not filter or filter(h)) end)) do
+    local own = bodyPerCapacity(e)
+    local n = own and own <= most and math.floor(need / e.capacity + 1 - planner.hugeLoad) or 0
+    if n > 0 then
+      counts[e.macro] = (counts[e.macro] or 0) + n
+      need = math.max(0, need - n * e.capacity)
+    end
+  end
+  return need
 end
 
 -- Storage: one unit of the smallest class that holds the whole need, else enough of the largest.
@@ -1213,7 +1245,7 @@ end
 -- allowed: a set of races to pick from; ignored when none of them has a habitat
 function planner.WorkforceRace(cat, allowed)
   local counts, best = {}, nil
-  for _, e in ipairs(cat.habitation) do counts[e.race] = (counts[e.race] or 0) + 1 end
+  for _, e in ipairs(cat.habitation) do if not e.huge then counts[e.race] = (counts[e.race] or 0) + 1 end end
   for _, only in ipairs(allowed and { true, false } or { false }) do
     for race, n in pairs(counts) do
       if (not only or allowed[race]) and (not best or n > counts[best] or (n == counts[best] and race < best)) then best = race end
@@ -1444,7 +1476,9 @@ function planner.Plan(target)
       -- the room the station's habitats have left houses new workers first; a habitat far above the need gives way
       -- to smaller ones: it would feed a population the station never needs
       local need = math.max(0, workforce + lack.workforce - lack.spare)
-      ladder(fitting(candidates(cat.habitation, race), need), need, habCounts)
+      local cands = candidates(cat.habitation, race, regular)
+      need = takeHuge(cat.habitation, race, nil, cands, need, habCounts)
+      ladder(fitting(cands, need), need, habCounts)
       for macro, n in pairs(habCounts) do capacity = capacity + cat.byMacro[macro].capacity * n end
       capacity = math.max(0, capacity + lack.spare - lack.workforce)
     end
@@ -1615,7 +1649,7 @@ function planner.Plan(target)
   for _, macro in ipairs(idle) do
     warn(230, cat.byMacro[macro].name, math.floor(prodCounts[macro] / prodShares[macro]))
   end
-  plan.noHabitat = target.workforce and plan.workforce + lack.workforce > lack.spare and #candidates(cat.habitation, race) == 0
+  plan.noHabitat = target.workforce and plan.workforce + lack.workforce > lack.spare and #candidates(cat.habitation, race, regular) == 0
   if plan.noHabitat then warn(234) end
   plan.workforceCapacity = lack.spare
   for macro, n in pairs(habCounts) do
@@ -1665,8 +1699,10 @@ function planner.Plan(target)
     end
     if credit > 0 then plan.storageCredit[transport] = credit end
     if volume - credit > 1e-6 then
-      local cands = candidates(cat.storage, moduleRace, function(e) return e.tags[transport] end)
-      if #cands > 0 then storageUnits(cands, volume - credit, counts) else warn(231, transportName(transport)) end
+      local function holds(e) return e.tags[transport] end
+      local cands = candidates(cat.storage, moduleRace, function(e) return holds(e) and not e.huge end)
+      if #cands == 0 then warn(231, transportName(transport)) end
+      storageUnits(cands, takeHuge(cat.storage, moduleRace, holds, cands, volume - credit, counts), counts)
     end
   end
   planDocks(plan, target, cat, lack, warn)
