@@ -82,17 +82,19 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 4. Check the preview, one list under the number of modules to add, their build cost and their build time. The cost is what the build wares cost at the station's buy prices, and a minimum: the connection modules come with the layout, and equipment and a plot licence are not in it. The build time is a minimum too: a station builds one module after the other, every connection module adds a minute or two, and missing wares or a builder ship with fewer than about 30 drones make it longer. The list holds the warnings first, then the modules, the workforce and trade, the sector's sunlight where solar modules or the full production chain depend on it, the wares that are bought or mined, and each ware's net per hour. On an existing station a line under the modules names the shortfalls the plan covers: wares the station makes that run short (under **Full production chain** also the wares it uses) and missing housing.
 5. A production module planned for anything but a target (an intermediate ware, the habitats' food, a shortfall, a ware your ships use) has a box in the planned modules, ticked. Untick it when the station should buy that ware instead: the module is not built, its row stays with the count it would take, and the plan is made again around the bought ware, its storage and docks included. The modules that only fed it go with it. The modules of the targets themselves have no box; their sliders set them.
 
-![The Production tab: two Hull Part Production modules with the full production chain and the workforce](docs/images/panel_target.png)
+![The Production tab: two Hull Part Production modules with the full production chain and the workforce, with the least build cost and build time above the planned modules](docs/images/panel_target.png)
+
+![The list of layouts with the tooltip of **Compact**](docs/images/panel_layouts.png)
+
+![The same twenty Claytronics modules with their production chain and workforce in the three layouts: plot, modules, connection modules and the time of the calculation](docs/images/layouts_claytronics20.jpg)
 
 ![The same target with Graphene Production unticked: its row stays, the station buys 320 Graphene per hour, and one habitat less is planned](docs/images/panel_buy.png)
 
 ![An existing claytronics station: its target starts at the station's own count, the docks show what it has, and the plan covers its shortfalls](docs/images/panel_existing.png)
 
-![Ten claytronics modules with the traffic a dock handles set 100 times lower for this picture, so the trade needs 53 piers: the room around the station takes 12, the pier slider stops there, and the line under the sliders says so](docs/images/panel_docks.png)
+![A fabrication bay for S and M ships at its full capacity: its trade needs 23 piers, the room around the station takes 19, the pier slider stops there, and the line under the sliders says so](docs/images/panel_docks.png)
 
-![A real case with the normal dock traffic: three claytronics modules of the 100x Production Modules Base mod, full cycle with workforce, need 17 piers and 10 dock areas; all 10 dock areas fit, the room around the station takes 9 of the piers](docs/images/panel_docks_100x.png)
-
-![The same station while the room around it is checked: the bar above the buttons shows the check's progress, **Place modules** waits for it, and the pier slider still shows the trade's full 17](docs/images/panel_room_check.png)
+![The same yard while the room around the station is checked: the bar above the buttons shows the check's progress, **Place modules** waits for it, and the pier slider still shows the trade's full 23](docs/images/panel_room_check.png)
 
 ### Ships
 
@@ -118,6 +120,8 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 1. Press **Place modules**. The run first finds a layout. When a pier or dock area finds no room within the plot limit (20 km, more with the option **Largest plot** or on a larger plot), the panel says how many and asks whether to **Continue** without them; the result line counts the docks left out. Where the plot costs money, it then shows the plot size it needs and the licence price, and places nothing until you press **Buy licence**; **Cancel** ends the run at either question. A layout with **Fewer connectors** that needs a much larger plot than usual asks before it goes on, too.
 
+![The question when modules find no room: 26 of 42 docks, piers and build modules, the build modules named](docs/images/panel_question.png)
+
 ![A run waiting for the plot licence](docs/images/panel_licence.png)
 
 2. The run places the modules one after another, in stages from the bottom up: the station works after its first stage and every stage adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first stage with one pier and one dock area and grows from that pier (with **Fewer connectors** the few modules they hang on come before them); habitats and the modules that only feed them come after 30 % of the stages, spread evenly over the rest. The panel shows the progress and the stage, and **Stop** halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The list of saved construction plans is off until the run ends. The menu's lists are rebuilt once when the run ends, not after every module.
@@ -129,9 +133,11 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 3. If the game's editor still refuses a module after a few retries, the run removes every module it placed and starts the placement over, once. A second refusal removes everything again.
 
    A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. **Cube** and **Compact** need a connection structure with six arms among your blueprints; **Fewer connectors** does not. An upgrade without one goes on at the free connections of the station.
+![A run that placed nothing: the reason and the other layouts to try above the target](docs/images/panel_other_layouts.png)
+
 4. When the run ends the panel folds to its result and says what is left to do: check the plan, change what you like by hand, and press **Confirm module changes** as usual. After a **Stop** the modules placed so far stay in the plan. **Fit plot** fits the plot to the planned modules, so a plot the run grew is not paid larger than needed. **Reset** starts the target over from what the station has. While a plot's licence is still due (a new plot before its run, or after a **Module list** run, which grows the plot without asking), the panel shows it as an additional licence fee, on top of what was paid, with its own **Buy licence**.
 
-![A finished run: 192 modules placed, 0 failed, the plan waiting for Confirm module changes](docs/images/build_menu_done.png)
+![A finished run: 193 modules placed, the plan waiting for Confirm module changes](docs/images/build_menu_done.png)
 
 ### From the map
 
@@ -143,8 +149,6 @@ The dialog has the same **Production** and **Ships** tabs, plus **Module loadout
 
 ![The map dialog for a new station](docs/images/map_dialog.png)
 
-![The map dialog for three claytronics modules of the 100x Production Modules Base mod while the room around the station is checked: the bar shows the check's progress and the button waits for it](docs/images/map_dialog_room_check.png)
-
 **Create new plot** closes the dialog and puts the game's own plot box on your cursor, as the Plots tab's **Create plot** does: the box turns red where a plot may not go, and a left click reserves it. A right click or Escape before that click cancels the plan.
 
 ![The plot box on the cursor after Create new plot](docs/images/map_plot_placement.png)
@@ -155,7 +159,7 @@ The build menu then opens and the run starts. The plot starts at 1 km and grows 
 
 The manual route: **Add** puts a row in the list, with the category of the row above; pick its category and a module from your blueprints and type the count, 1 to 99. Repeat for every module type; a row's X removes it, **Clear** empties the list.
 
-![The Module list tab with a connector, three storage modules and a dock area](docs/images/panel_bill.png)
+![The Module list tab with two production modules, two storage modules, a habitat and a dock area](docs/images/panel_bill.png)
 
 **Place modules** places the modules on the station's free connections, nearest to the centre first, docks, piers, build and defence modules on outward connections. A connection module in the list is not placed as such: it is the connector the run inserts when a module finds no free connection, up to six per module, whatever its count.
 
