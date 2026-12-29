@@ -196,6 +196,7 @@ In the game's Extension Options, the Station Architect page has five settings:
   - The panel shows the least a plan costs to build before anything is placed, and the sunlight it reckons with
 - Changed
   - Extra-large habitats and storage (as the Argon Housing Spire) are planned too when they are filled well and not oversized
+  - Of habitats or storage modules that hold the same, one that takes more than twice the space of the smallest is no longer taken: far smaller plots with some total conversions
   - The layout is chosen in the panel and the map dialog, no longer in the options
   - When a layout does not work out, the panel stays open, gives the reason and names the other layouts to try
   - The result of a run says what is left to do, and the panel says why the button is off

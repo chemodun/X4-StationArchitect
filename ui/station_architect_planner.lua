@@ -83,6 +83,7 @@ local planner = {
   hugeLoad = 0.7,             -- an extra-large habitat or storage: the least share of it the plan fills
   hugeBody = 5,               -- and the most space per capacity, in times the largest regular one's; hugeSmall in the layout Small plot
   hugeSmall = 1,
+  bulky = 2,                  -- of modules with equal capacity, one over this many times the space of the smallest is taken last
   -- set -> catalogue of owned module blueprints
   catalogue = {},
   -- ware -> { name, transport, volume }
@@ -524,6 +525,32 @@ local function candidates(list, race, filter)
   return {}
 end
 
+-- m3 of a module's box per capacity; nil without a size
+local function bodyPerCapacity(e)
+  local s = sab.sizes[e.macro]
+  local body = s and s.maxX > 0 and s.maxY > 0 and s.maxZ > 0 and 8 * s.maxX * s.maxY * s.maxZ
+  return body and body / e.capacity or nil
+end
+
+-- Among modules of equal capacity those that take over planner.bulky times the space of the smallest go last; sorts cands in place.
+local function denseFirst(cands)
+  local least, bulky = {}, {}
+  for _, e in ipairs(cands) do
+    local body = bodyPerCapacity(e)
+    if body then least[e.capacity] = math.min(least[e.capacity] or body, body) end
+  end
+  for _, e in ipairs(cands) do
+    local body = bodyPerCapacity(e)
+    bulky[e] = not body or body > planner.bulky * least[e.capacity]
+  end
+  table.sort(cands, function(a, b)
+    if a.capacity ~= b.capacity then return a.capacity > b.capacity end
+    if bulky[a] ~= bulky[b] then return bulky[b] end
+    return a.macro < b.macro
+  end)
+  return cands
+end
+
 -- Covers need with the fewest modules: the largest while it fits, then the smallest that covers the rest.
 local function ladder(cands, need, counts)
   if need <= 0 or #cands == 0 then return end
@@ -553,13 +580,6 @@ end
 
 local function regular(e) return not e.huge end
 
--- m3 of a module's box per capacity; nil without a size
-local function bodyPerCapacity(e)
-  local s = sab.sizes[e.macro]
-  local body = s and s.maxX > 0 and s.maxY > 0 and s.maxZ > 0 and 8 * s.maxX * s.maxY * s.maxZ
-  return body and body / e.capacity or nil
-end
-
 -- Adds the extra-large modules of list that hugeLoad and hugeBody allow beside cands (the regular ones, largest first) and returns
 -- the need they leave.
 local function takeHuge(list, race, filter, cands, need, counts)
@@ -582,7 +602,7 @@ end
 local function storageUnits(cands, need, counts)
   if need <= 0 or #cands == 0 then return end
   for i = #cands, 1, -1 do
-    if cands[i].capacity >= need - 1e-6 then
+    if cands[i].capacity >= need - 1e-6 and (i == 1 or cands[i - 1].capacity > cands[i].capacity) then
       counts[cands[i].macro] = (counts[cands[i].macro] or 0) + 1
       return
     end
@@ -1476,7 +1496,7 @@ function planner.Plan(target)
       -- the room the station's habitats have left houses new workers first; a habitat far above the need gives way
       -- to smaller ones: it would feed a population the station never needs
       local need = math.max(0, workforce + lack.workforce - lack.spare)
-      local cands = candidates(cat.habitation, race, regular)
+      local cands = denseFirst(candidates(cat.habitation, race, regular))
       need = takeHuge(cat.habitation, race, nil, cands, need, habCounts)
       ladder(fitting(cands, need), need, habCounts)
       for macro, n in pairs(habCounts) do capacity = capacity + cat.byMacro[macro].capacity * n end
@@ -1700,7 +1720,7 @@ function planner.Plan(target)
     if credit > 0 then plan.storageCredit[transport] = credit end
     if volume - credit > 1e-6 then
       local function holds(e) return e.tags[transport] end
-      local cands = candidates(cat.storage, moduleRace, function(e) return holds(e) and not e.huge end)
+      local cands = denseFirst(candidates(cat.storage, moduleRace, function(e) return holds(e) and not e.huge end))
       if #cands == 0 then warn(231, transportName(transport)) end
       storageUnits(cands, takeHuge(cat.storage, moduleRace, holds, cands, volume - credit, counts), counts)
     end
