@@ -61,6 +61,9 @@ function grid.Shape()
   return shape == "few" and "cube" or shape
 end
 grid.baseRatio = { cube = 1, box = 2.5 }
+-- a new station's box also packs the cube's best base when that is expected to count at most this many times the best plot's, and
+-- keeps the smaller plot (0: never)
+grid.squareToo = 1.1
 -- the estimated floors: the claimed cells per floor times the first, the second on top; a block higher than its base is wide
 -- (the root of its area) times grid.baseTall comes last
 grid.baseFloors, grid.baseTall = { 1.7, 1 }, 1.3
@@ -4203,8 +4206,8 @@ end
 -- The bases for the block, { x, z, want, extra, floors, rootY, tall, count, plain }, the least plot first, in turn with the docks (count) and
 -- without (plain): sides that fill their plot km, square up to grid.baseRatio, and per side the partner nearest to a square; behind
 -- them (extra) every pair up to grid.aimApart km apart. want: the floors a pack is expected to take. modules: how many the bill has.
-local function bases(run, u, claimed, minSide, S, deepest, modules)
-  local ratio, cap = grid.baseRatio[grid.Shape()] or 1, sab.plotLimit
+local function bases(run, u, claimed, minSide, S, deepest, modules, shape)
+  local ratio, cap = grid.baseRatio[shape or grid.Shape()] or 1, sab.plotLimit
   -- the docks under the block, their one approach direction down, else flat: the longest, the deepest with its row cell and
   -- the base cells they take together, the standing ones' too
   local long, band, row, lying = 0, 0, 0, {}
@@ -4387,7 +4390,8 @@ local function prepare(run)
   end
   base.largest = sorted(mixed, true)
   local shapes = bases(run, probe.u, cells + (S and S.cells or 0), spanXZ + 2, S, deepest, modules)
-  return { kit = kit, probe = probe, base = base, cells = cells, shapes = shapes, tallest = tallest, below = below, S = S, rootY = deepest }
+  local function squares() return bases(run, probe.u, cells, spanXZ + 2, S, deepest, modules, "cube") end
+  return { squares = run.fromEmpty and grid.Shape() == "box" and squares or nil, kit = kit, probe = probe, base = base, cells = cells, shapes = shapes, tallest = tallest, below = below, S = S, rootY = deepest }
 end
 
 local roomOf
@@ -4715,6 +4719,7 @@ local function pack(run, again)
   end
   -- whether the layout under way is out of the running: an item left out where the best has none or another lattice or a detached grid
   -- would take over, or a plot that counts for more than the best's with its connectors
+  local smaller
   local function beaten(g)
     local km = heightOf(g)
     if km > sab.plotLimit[2] then
@@ -4726,11 +4731,14 @@ local function pack(run, again)
     if not b or b.left > 0 then return false end
     if #g.failed > 0 then return true end
     g.origin = g.origin or { 0, 0, 0 }
-    return plotOf(g) >= worth(b)
+    local count, km = plotOf(g)
+    if smaller then return count == math.huge or km[1] * km[2] * km[3] > smaller.plotKm3 end
+    return count >= worth(b)
   end
-  local own = false
+  local own, packed = false, {}
   ---@async
   local function packOne(shape, short, list)
+    packed[shape[1] .. "x" .. shape[2]] = true
     -- the module count restarts with the pack: its setup runs frames before the first module
     run.packProgress.module = 0
     local sx, sz = shape[1], shape[2]
@@ -4830,6 +4838,22 @@ local function pack(run, again)
         local room = roomOf(run, P, s[1])
         local gain = room.left == 0 and gainOf(s[1], room) or 0
         if gain > most then at, most = i, gain end
+      end
+    end
+  end
+  local kept = best()
+  if kept and P.squares and grid.squareToo > 0 then
+    local Q = setmetatable({ shapes = P.squares() }, { __index = P })
+    rankBases(run, Q, grid.roomUnits)
+    local e = Q.first
+    if e and not packed[e[1] .. "x" .. e[2]] and e.mean <= grid.squareToo * kept.plotCount then
+      n, smaller = n + 1, kept
+      run.packProgress.pack, run.packProgress.packs = n, math.max(n, usual)
+      local g = packOne(e, true, base)
+      smaller = nil
+      if cands[1].left == kept.left then
+        local less = not g.over and g.left == kept.left and (g.plotKm3 < kept.plotKm3 or g.plotKm3 == kept.plotKm3 and better(g, kept))
+        cands = { less and g or kept }
       end
     end
   end
