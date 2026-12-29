@@ -3877,7 +3877,7 @@ function sab.DisplayPanel()
     -- nothing to add: every goal is at what the station has
     local adds = plan ~= nil and plan.adds and #sab.planner.Bill(plan) > 0
     button(4, ReadText(PAGE, 103), function() return adds and sab.run == nil and not sab.RoomChecking() and sab.RouteOk() end, sab.RunTarget,
-      not adds and plan and (plan.adds and ReadText(PAGE, 233) or idleHint(sab.tab, plan, form.choices)) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
+      not adds and plan and (plan.adds and next(plan.excluded or {}) and ReadText(PAGE, 233) or idleHint(sab.tab, plan, form.choices)) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
     button(4, ReadText(PAGE, 105), sab.CanOptimizePlot(), sab.OptimizePlot, ReadText(PAGE, 201))
     button(4, ReadText(1001, 3318), true, sab.ResetTarget, ReadText(PAGE, 202))
   else
