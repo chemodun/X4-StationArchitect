@@ -18,11 +18,17 @@ Tell the build menu what your station should produce or build: this extension wo
 - **Plot licence**: shows the plot size and price where the plot costs money; **Fit plot** shrinks it afterwards.
 - **The plan stays yours**: edit, save or load it by hand; **Confirm module changes** pays as usual, **Cancel module changes** discards it.
 
+## Compatible games
+
+- **X4: Foundations 9.00**: tested on Windows and on the native Linux game.
+- **X4: Foundations 8.00**: tested on Windows and on the native Linux game.
+- **SW Interworlds**: tested with the [X4 Star Wars Interworlds (SWI)](https://www.nexusmods.com/x4foundations/mods/349) total conversion, version 0.91, on X4 8.00.
+- **Proton or Wine**: the Windows game running on Linux should work as on Windows.
+
 ## Limitations
 
 - Works only inside the open build menu of a station you own, with your own blueprints.
-- Works on the Windows game and on the native Linux game. On both the game versions 8.00 and 9.00 are known. The Windows game running on Linux through Proton or Wine should work as on Windows.
-- Verified on the 8.00 and 9.00 builds of the game, Windows and native Linux. On a build it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and **Place modules** stays off; nothing else in the build menu changes.
+- On a build of the game it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and **Place modules** stays off; nothing else in the build menu changes.
 - The plot is limited to the game's 20 km (the option **Largest plot** allows up to 40 km), or to the size it has when it is larger: a layout that needs more is refused before anything is placed. Piers and dock areas are capped at the room around the station within that limit, so a station whose trade needs more gets fewer.
 - Extra-large modules are planned only as habitats and storage: when the plan fills at least 70 % of the module and it takes at most five times the space per worker or per m³ of the largest ordinary module of the chosen race, of any race with **Any** (without such a module, or a race-neutral one, it is not planned), in the layout **Compact** no more space than that one. Other extra-large modules, which some total conversions add, are never planned.
 - Ship build times assume the station has its build drones; a shipyard without them builds several times slower than planned.
