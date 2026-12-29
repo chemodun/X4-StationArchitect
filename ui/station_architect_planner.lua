@@ -1726,7 +1726,8 @@ planner.ResearchUse = researchUse
 function planner.Current(station, ware)
   local memo, key = frameMemo("current"), tostring(station) .. "|" .. ware
   if memo[key] then return memo[key] end
-  local production = tonumber(C.GetContainerWareProduction(station, ware, true)) or 0
+  local engineMade = tonumber(C.GetContainerWareProduction(station, ware, true)) or 0
+  local production = engineMade
   local engineUse = (tonumber(C.GetContainerWareConsumption(station, ware, true)) or 0) - (not sab.countResearch and researchUse(station)[ware] or 0)
   local consumption = math.max(0, engineUse) + (Helper.getWorkforceConsumption(station, ware) or 0)
   local pending, modules, converted = 0, 0, 0
@@ -1780,18 +1781,21 @@ function planner.Current(station, ware)
         production, consumption = production + prod, consumption + cons
       end
     end
-    -- the engine still counts what the plan takes out, at the workforce of now
+    -- the engine still counts what the plan takes out, at the workforce of now, converters nominal; processing modules it never did,
+    -- nor every other one: no more than its own count goes
+    local outMade, outUsed = 0, 0
     for _, r in ipairs(menu.removedModules or {}) do
-      local entry = cat.byMacro[r.macro]
-      if entry and not sectionUse(entry) and not IsComponentConstruction(ConvertStringTo64Bit(tostring(r.component))) then
+      local entry = not IsMacroClass(r.macro, "processingmodule") and moduleEntry(cat, r.macro) or nil
+      if entry and not IsComponentConstruction(ConvertStringTo64Bit(tostring(r.component))) then
+        local converter = sectionUse(entry)
         local sun = GetComponentData(GetComponentData(station, "sectorid"), "sunlight") or 1
         for _, p in ipairs(entry.products or {}) do
-          if p.ware == ware then production = production - rateOf(p, liveWorkforceFraction(station), sun) end
-          consumption = consumption - (p.resources[ware] or 0)
+          if p.ware == ware then outMade = outMade + (converter and p.rate or rateOf(p, liveWorkforceFraction(station), sun)) end
+          outUsed = outUsed + (p.resources[ware] or 0)
         end
       end
     end
-    production, consumption = math.max(0, production), math.max(0, consumption)
+    production, consumption = production - math.min(outMade, engineMade), consumption - math.min(outUsed, math.max(0, engineUse))
   else
     for _, module in ipairs(GetProductionModules(station) or {}) do count(GetComponentData(module, "macro"), true) end
     local n = C.GetNumStationModules(station, false, false)

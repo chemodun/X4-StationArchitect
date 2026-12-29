@@ -3019,9 +3019,9 @@ local function noBays(form, choices) return form == "ships" and choices ~= nil a
 -- why Run is off on a form: nothing chosen yet, or nothing above what the station has; nil when the plan adds something
 local function idleHint(form, plan, choices)
   if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or nil end
+  if noBays(form, choices) then return ReadText(PAGE, 232) end
   if plan == nil then return nil end
   local t = sab.target
-  if noBays(form, choices) then return ReadText(PAGE, 232) end
   if plan.adds then return nil end
   if #t.goals == 0 and #t.bayOrder == 0 and #t.special == 0 then return ReadText(PAGE, form == "ships" and 186 or 185) end
   return ReadText(PAGE, 188)
@@ -3830,7 +3830,7 @@ function sab.DisplayPanel()
     prow = status:addRow(true, {})
     prow[1]:createText(progressDetail, { halign = "left", minRowHeight = buttonHeight, wordwrap = true })
     contentY = status.properties.y + status:getVisibleHeight() + Helper.borderSize
-  elseif progressText() ~= "" and not noBays(sab.tab, form and form.choices) then
+  elseif progressText() ~= "" and not (sab.lastRun and sab.Editor() and macroDataOk() and noBays(sab.tab, form and form.choices)) then
     contentY = messageRow(frame, 3, contentY, buttonHeight, progressText, resultColor)
   else
     local hint = idleHint(sab.tab, form and form.ok and form.plan or nil, form and form.choices)
