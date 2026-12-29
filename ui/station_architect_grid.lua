@@ -2791,11 +2791,12 @@ local function chainConnectors(g)
   return n, seen
 end
 
--- What a plot of these km per axis counts for: its km3, more the further it is from a cube; past the limit nothing is built.
-local function plotCount(x, y, z)
+-- What a plot of these km per axis counts for in a layout (none: the run's): its km3, more the further it is from a cube; past the
+-- limit nothing is built.
+local function plotCount(x, y, z, shape)
   local limit = sab.plotLimit
   if x > limit[1] or y > limit[2] or z > limit[3] then return math.huge end
-  return x * y * z * (1 + (grid.baseCube[grid.Shape()] or 0) * (math.max(x, y, z) / math.max(math.min(x, y, z), 1) - 1))
+  return x * y * z * (1 + (grid.baseCube[shape or grid.Shape()] or 0) * (math.max(x, y, z) / math.max(math.min(x, y, z), 1) - 1))
 end
 
 -- The plot's km per axis round a layout's box: a new station finds its place in the plot, a standing one counts from its position,
@@ -4208,7 +4209,7 @@ end
 -- The bases for the block, { x, z, want, extra, floors, rootY, tall, count, plain }, the least plot first, in turn with the docks (count) and
 -- without (plain): sides that fill their plot km, square up to grid.baseRatio, and per side the partner nearest to a square; behind
 -- them (extra) every pair up to grid.aimApart km apart. want: the floors a pack is expected to take. modules: how many the bill has.
-local function bases(run, u, claimed, minSide, S, deepest, modules, shape)
+local function bases(run, u, claimed, minSide, S, deepest, modules, shape, score)
   local ratio, cap = grid.baseRatio[shape or grid.Shape()] or 1, sab.plotLimit
   -- the docks under the block, their one approach direction down, else flat: the longest, the deepest with its row cell and
   -- the base cells they take together, the standing ones' too
@@ -4291,8 +4292,8 @@ local function bases(run, u, claimed, minSide, S, deepest, modules, shape)
         local high = km(2, S and S.lo[2] or 0, floors, band, 0)
         out[#out + 1] = { x.count, z.count, want = (claimed + grid.aimCrosses * modules) / (grid.aim * x.count * z.count), extra = not usual, floors = floors, tall = floors * u[2] > grid.baseTall * math.sqrt(X * Z), before = S and { before(1, x.count), before(3, z.count) },
           rootY = grid.rootShare and math.min(deepest, math.floor(floors * grid.rootShare)) or deepest,
-          count = plotCount(side(1, math.ceil(x.count * wider - EPS), 0), high, side(3, math.ceil(z.count * wider - EPS), long)),
-          plain = plotCount(side(1, x.count, 0), high, side(3, z.count, long)) }
+          count = plotCount(side(1, math.ceil(x.count * wider - EPS), 0), high, side(3, math.ceil(z.count * wider - EPS), long), score),
+          plain = plotCount(side(1, x.count, 0), high, side(3, z.count, long), score) }
       end
     end
   end
@@ -4392,7 +4393,7 @@ local function prepare(run)
   end
   base.largest = sorted(mixed, true)
   local shapes = bases(run, probe.u, cells + (S and S.cells or 0), spanXZ + 2, S, deepest, modules)
-  local function squares() return bases(run, probe.u, cells, spanXZ + 2, S, deepest, modules, "cube") end
+  local function squares() return bases(run, probe.u, cells, spanXZ + 2, S, deepest, modules, "cube", "cube") end
   return { squares = run.fromEmpty and grid.Shape() == "box" and squares or nil, kit = kit, probe = probe, base = base, cells = cells, shapes = shapes, tallest = tallest, below = below, S = S, rootY = deepest }
 end
 
@@ -4510,7 +4511,7 @@ local function countOf(run, P, e, room, floors)
     if S.all then box = union(box, S.all) end
   end
   local km = plotKm(run, u, S, box)
-  return plotCount(km[1], km[2], km[3])
+  return plotCount(km[1], km[2], km[3], P.score)
 end
 
 -- The floors base e needs at least.
@@ -4767,7 +4768,7 @@ local function pack(run, again)
       km = at and at.km or km
       count = at and plotCount(km[1], km[2], km[3]) or math.huge
     end
-    g.plotCount, g.plotKm3, g.boxKm3 = count, km[1] * km[2] * km[3], km3
+    g.plotCount, g.plotKm3, g.boxKm3, g.cubeCount = count, km[1] * km[2] * km[3], km3, plotCount(km[1], km[2], km[3], "cube")
     sab.Debug("grid: base %d x %d, %s: %d floors estimated, lid %s, %d rises, top floor %d, plot %d km3 + %d connectors", sx, sz, list == base.largest and "largest first" or "turn by turn", shape.floors or 0,
       tostring(lid), g.lidRises, g.top, g.plotKm3, g.connectors)
     -- past the plot limit the run places nothing
@@ -4854,7 +4855,7 @@ local function pack(run, again)
   end
   local kept = best()
   if kept and P.squares and grid.squareToo > 0 then
-    local Q = setmetatable({ shapes = P.squares() }, { __index = P })
+    local Q = setmetatable({ shapes = P.squares(), score = "cube" }, { __index = P })
     rankBases(run, Q, grid.roomUnits)
     local e = Q.shapes[1]
     -- packed already: its layouts count by km3 too, and the extra pack goes to the best base by the estimated floors
@@ -4864,7 +4865,7 @@ local function pack(run, again)
       end
       cands, e = { kept }, Q.first
     end
-    if e and not packed[e[1] .. "x" .. e[2]] and e.mean <= grid.squareToo * kept.plotCount then
+    if e and not packed[e[1] .. "x" .. e[2]] and e.mean <= grid.squareToo * kept.cubeCount then
       n, smaller = n + 1, kept
       run.packProgress.pack, run.packProgress.packs = n, math.max(n, usual)
       local g = packOne(e, true, base)
