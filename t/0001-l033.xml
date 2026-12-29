@@ -75,7 +75,6 @@
       <t id="90010">Forme de la station</t>
       <t id="90011">Cube</t>
       <t id="90012">Petit terrain</t>
-      <t id="90013">Longue</t>
       <t id="90014">La base sur laquelle une nouvelle station est construite. Cube : une base carrée, la station est aussi proche d'un cube que ses modules, zones d'amarrage et jetées le permettent. Petit terrain : une base choisie pour un petit terrain, jusqu'à 2,5 fois plus longue que large. Dans les deux cas, une petite station reçoit des jetées courtes avec un seul couloir d'approche si la race de ses modules en possède une. Longue : une base deux fois plus longue que large. Une station existante garde sa place ; avec Cube et Petit terrain, elle s'agrandit d'abord sur son côté le plus court.</t>
 
       <!-- Section: Debug (90900) -->

@@ -75,7 +75,6 @@
       <t id="90010">İstasyon şekli</t>
       <t id="90011">Küp</t>
       <t id="90012">Küçük arazi</t>
-      <t id="90013">Uzun</t>
       <t id="90014">Yeni bir istasyonun üzerine kurulduğu taban. Küp: kare bir taban, istasyon modüllerinin, dok alanlarının ve iskelelerinin izin verdiği ölçüde küpe yakın olur. Küçük arazi: küçük bir arazi için seçilen taban, uzunluğu genişliğinin en fazla 2,5 katıdır. Her ikisinde de modül ırkında varsa küçük bir istasyon tek yaklaşma koridorlu kısa iskeleler alır. Uzun: uzunluğu genişliğinin iki katı olan bir taban. Mevcut bir istasyon yerini korur; Küp ve Küçük arazi seçeneklerinde önce kısa kenarından büyür.</t>
 
       <!-- Section: Debug (90900) -->

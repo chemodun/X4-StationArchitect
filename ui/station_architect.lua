@@ -115,15 +115,15 @@ function sab.ReadConfig()
   sab.largestPlot = math.max(20, math.min(40, tonumber(sab.cfg.largestPlot) or 20))
   -- the layout last chosen in the panel
   local shape = sab.cfg.stationShape
-  sab.stationShape = (shape == "box" or shape == "long" or shape == "few") and shape or "cube"
+  sab.stationShape = (shape == "box" or shape == "few") and shape or "cube"
   sab.panelDirty = true
 end
 
 -- The layouts in the panel's order, and the one a run takes: the player's, or the eval override (grid.shape); few connectors is for new
 -- stations only.
-local LAYOUTS = { "cube", "box", "long", "few" }
-local LAYOUT_TEXT = { cube = 90011, box = 90012, long = 90013, few = 90015 }
-local LAYOUT_TIP = { cube = 90016, box = 90017, long = 90018, few = 90019 }
+local LAYOUTS = { "cube", "box", "few" }
+local LAYOUT_TEXT = { cube = 90011, box = 90012, few = 90015 }
+local LAYOUT_TIP = { cube = 90016, box = 90017, few = 90019 }
 function sab.Layout(empty)
   local layout = sab.grid.shape or sab.stationShape or "cube"
   return layout == "few" and not empty and "cube" or layout

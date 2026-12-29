@@ -75,7 +75,6 @@
       <t id="90010">Forma de la estación</t>
       <t id="90011">Cubo</t>
       <t id="90012">Parcela pequeña</t>
-      <t id="90013">Alargada</t>
       <t id="90014">La base sobre la que se construye una estación nueva. Cubo: una base cuadrada, la estación se acerca a un cubo tanto como lo permiten sus módulos, áreas de atraque y embarcaderos. Parcela pequeña: una base elegida para una parcela pequeña, hasta 2,5 veces más larga que ancha. En ambos casos, una estación pequeña recibe embarcaderos cortos con un solo carril de aproximación si la raza de sus módulos los tiene. Alargada: una base el doble de larga que de ancha. Una estación existente conserva su lugar; con Cubo y Parcela pequeña crece primero por su lado más corto.</t>
 
       <!-- Section: Debug (90900) -->

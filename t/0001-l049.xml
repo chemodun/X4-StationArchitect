@@ -75,7 +75,6 @@
       <t id="90010">Stationsform</t>
       <t id="90011">Würfel</t>
       <t id="90012">Kleiner Bauplatz</t>
-      <t id="90013">Lang</t>
       <t id="90014">Die Grundfläche, auf der ein Lauf eine neue Station baut. Würfel: eine quadratische Grundfläche, die Station kommt einem Würfel so nahe, wie ihre Module, Dockbereiche und Raumpiere es zulassen. Kleiner Bauplatz: eine Grundfläche für einen kleinen Bauplatz, bis zu 2,5-mal so lang wie breit. In beiden Fällen erhält eine kleine Station kurze Raumpiere mit nur einer Anflugschneise, wenn die Rasse ihrer Module welche hat. Lang: eine Grundfläche, doppelt so lang wie breit. Eine vorhandene Station behält ihren Platz; bei Würfel und Kleiner Bauplatz wächst sie zuerst an ihrer kürzeren Seite.</t>
 
       <!-- Section: Debug (90900) -->

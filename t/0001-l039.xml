@@ -75,7 +75,6 @@
       <t id="90010">Forma della stazione</t>
       <t id="90011">Cubo</t>
       <t id="90012">Lotto piccolo</t>
-      <t id="90013">Lunga</t>
       <t id="90014">La base su cui viene costruita una nuova stazione. Cubo: una base quadrata, la stazione è vicina a un cubo quanto lo permettono i suoi moduli, aree di attracco e moli. Lotto piccolo: una base scelta per un lotto piccolo, fino a 2,5 volte più lunga che larga. In entrambi i casi una stazione piccola riceve moli corti con una sola corsia di avvicinamento, se la razza dei suoi moduli ne ha uno. Lunga: una base lunga il doppio della larghezza. Una stazione esistente mantiene il suo posto; con Cubo e Lotto piccolo cresce prima sul lato più corto.</t>
 
       <!-- Section: Debug (90900) -->

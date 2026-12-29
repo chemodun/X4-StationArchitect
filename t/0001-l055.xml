@@ -75,7 +75,6 @@
       <t id="90010">Forma da estação</t>
       <t id="90011">Cubo</t>
       <t id="90012">Terreno pequeno</t>
-      <t id="90013">Longa</t>
       <t id="90014">A base sobre a qual uma nova estação é construída. Cubo: uma base quadrada, a estação fica tão próxima de um cubo quanto seus módulos, áreas de atracação e píers permitem. Terreno pequeno: uma base escolhida para um terreno pequeno, até 2,5 vezes mais longa do que larga. Em ambos os casos, uma estação pequena recebe píers curtos com uma única faixa de aproximação, se a raça dos seus módulos tiver um. Longa: uma base com o dobro do comprimento em relação à largura. Uma estação existente mantém seu lugar; em Cubo e Terreno pequeno, ela cresce primeiro no lado mais curto.</t>
 
       <!-- Section: Debug (90900) -->

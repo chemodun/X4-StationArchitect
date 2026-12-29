@@ -75,7 +75,6 @@
       <t id="90010">Kształt stacji</t>
       <t id="90011">Sześcian</t>
       <t id="90012">Mała działka</t>
-      <t id="90013">Długi</t>
       <t id="90014">Podstawa, na której budowana jest nowa stacja. Sześcian: kwadratowa podstawa, stacja jest tak bliska sześcianowi, jak pozwalają na to jej moduły, obszary doku i mola. Mała działka: podstawa dobrana do małej działki, do 2,5 raza dłuższa niż szersza. W obu przypadkach mała stacja otrzymuje krótkie mola z jednym torem podejścia, jeśli rasa jej modułów je posiada. Długi: podstawa dwa razy dłuższa niż szersza. Istniejąca stacja zachowuje swoje miejsce; przy opcjach Sześcian i Mała działka rośnie najpierw na krótszym boku.</t>
 
       <!-- Section: Debug (90900) -->

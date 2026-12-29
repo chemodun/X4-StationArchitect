@@ -134,12 +134,10 @@
       <t id="90010">Layout</t>
       <t id="90011">Cube</t>
       <t id="90012">Small plot</t>
-      <t id="90013">Long</t>
       <t id="90014">How a run arranges the modules. The panel remembers the choice; Few connectors is offered for new stations only</t>
       <t id="90015">Few connectors</t>
       <t id="90016">A square base, as close to a cube as modules and docks allow. An upgrade grows on the shorter side of the station</t>
       <t id="90017">A base for a small plot, up to 2.5 times as long as wide</t>
-      <t id="90018">A base twice as long as wide</t>
       <t id="90019">Modules snap onto each other, with fewer connection modules. Takes longer, a minute or more for a large station; harder to extend and may need a larger plot</t>
 
       <!-- Section: Debug (90900) -->

@@ -71,7 +71,6 @@ Open the build menu of one of your stations. The Station Architect panel sits un
    - **Layout**: how the run lays the station out; the panel remembers the last choice.
      - **Cube** (the default): a square base, the station as close to a cube as its modules and docks allow.
      - **Small plot**: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve.
-     - **Long**: a base twice as long as wide.
      - **Few connectors**, for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station), the plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
 
      A standing station keeps its place; in **Cube** and **Small plot** it grows on its shorter side first.
@@ -129,7 +128,7 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 3. If the game's editor still refuses a module after a few retries, the run removes every module it placed and starts the placement over, once. A second refusal removes everything again.
 
-   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. **Cube**, **Small plot** and **Long** need a connection structure with six arms among your blueprints; **Few connectors** does not. An upgrade without one goes on at the free connections of the station.
+   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. **Cube** and **Small plot** need a connection structure with six arms among your blueprints; **Few connectors** does not. An upgrade without one goes on at the free connections of the station.
 4. When the run ends the panel folds to its result and says what is left to do: check the plan, change what you like by hand, and press **Confirm module changes** as usual. After a **Stop** the modules placed so far stay in the plan. **Fit plot** fits the plot to the planned modules, so a plot the run grew is not paid larger than needed. **Reset** starts the target over from what the station has. While a plot's licence is still due (a new plot before its run, or after a **Module list** run, which grows the plot without asking), the panel shows it as an additional licence fee, on top of what was paid, with its own **Buy licence**.
 
 ![A finished run: 192 modules placed, 0 failed, the plan waiting for Confirm module changes](docs/images/build_menu_done.png)
@@ -168,7 +167,7 @@ In the game's Extension Options, the Station Architect page has five settings:
 
 - **Count research resources as station consumption** (off by default): the game reports the resources of a research in progress as an hourly consumption of the station, the whole amount over the research time, so a short research with a large bill reads as millions per hour. Off, a plan leaves them out as the one-time need they are. On, a plan covers them with production modules.
 - **Trade through piers** (70 % by default, 50 to 95 %): the share of a station's trade planned for L and XL ships at piers; S and M ships at dock areas carry the rest. A higher share plans more piers and fewer dock areas. Where not all piers find room, the dock areas are cut in the same proportion.
-- **Largest plot** (20 km by default, up to 40 km): how far a run may grow the plot along each axis. The plot sliders of the game stop at 20 km, the game itself does not. Above that a station can hold more modules, its plot costs more, and it can reach over what stands around it: the game checks the neighbours only while you place the plot, not when it grows. At 20 km the limit of the game counts, or that of a mod that raises it. A plot that is larger already keeps its size; the game's own plot sliders still end at 20 km, use them only to make it smaller. With more room the layout **Long** may turn out longer.
+- **Largest plot** (20 km by default, up to 40 km): how far a run may grow the plot along each axis. The plot sliders of the game stop at 20 km, the game itself does not. Above that a station can hold more modules, its plot costs more, and it can reach over what stands around it: the game checks the neighbours only while you place the plot, not when it grows. At 20 km the limit of the game counts, or that of a mod that raises it. A plot that is larger already keeps its size; the game's own plot sliders still end at 20 km, use them only to make it smaller.
 - **Storage hours** (4 by default, 1 to 24): how many hours of each ware's flow the storage of a new plan holds. The slider in the panel changes it for one plan.
 - **Debug Level** (None, Debug, Trace) for the game log.
 
@@ -207,6 +206,8 @@ In the game's Extension Options, the Station Architect page has five settings:
   - Folding the panel keeps unfinished targets
   - Needs Extra UI API 1.08 or higher
   - "Keep storage hours for later stations" is now the option **Storage hours**
+- Removed
+  - Layout **Long**: **Cube** and **Small plot** need less plot; where it was chosen, **Cube** takes its place
 - Fixed
   - The list of planned modules was missing on small screens
   - With several targets the panel could reach past the bottom of the screen, its buttons with it
