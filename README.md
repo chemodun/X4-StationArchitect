@@ -24,7 +24,7 @@ Tell the build menu what your station should produce or build: this extension wo
 - Works on the Windows game and on the native Linux game. On both the game versions 8.00 and 9.00 are known. The Windows game running on Linux through Proton or Wine should work as on Windows.
 - Verified on the 8.00 and 9.00 builds of the game, Windows and native Linux. On a build it does not recognise, the panel says the editor is not reachable, or that the Extra UI API cannot read module data, and **Place modules** stays off; nothing else in the build menu changes.
 - The plot is limited to the game's 20 km (the option **Largest plot** allows up to 40 km), or to the size it has when it is larger: a layout that needs more is refused before anything is placed. Piers and dock areas are capped at the room around the station within that limit, so a station whose trade needs more gets fewer.
-- Extra-large modules are planned only as habitats and storage: when the plan fills at least 70 % of the module and it takes at most five times the space per worker or per m³ of the largest ordinary module of the chosen race, of any race with **Any** (without such a module it is not planned), in the layout **Small plot** no more space than that one. Other extra-large modules, which some total conversions add, are never planned.
+- Extra-large modules are planned only as habitats and storage: when the plan fills at least 70 % of the module and it takes at most five times the space per worker or per m³ of the largest ordinary module of the chosen race, of any race with **Any** (without such a module it is not planned), in the layout **Compact** no more space than that one. Other extra-large modules, which some total conversions add, are never planned.
 - Ship build times assume the station has its build drones; a shipyard without them builds several times slower than planned.
 - Docks and storage are sized for a target's whole output, as if all of it sells. A module far above vanilla rates (some modded mining modules make millions of units per hour) can then bring dozens of piers, dock areas and storage modules when its ware is a target, an existing station's starting target included; the docks stop at the room around the station. Pick a smaller kind of module in the ware list where it offers one, or lower the **Docking** sliders and **Storage, hours** to the trade you expect.
 - Such a module that only feeds the production chain runs part-time and gets a warning, but **Workforce** still houses all its workers; if a smaller variant is among your blueprints, the plan takes that one.
@@ -70,10 +70,10 @@ Open the build menu of one of your stations. The Station Architect panel sits un
    - **Module race**: the race whose modules and ship hulls the plan prefers; **Any** chooses from all your blueprints. Habitats, and under **Self-sufficient workforce** the modules that feed them, follow the race chosen at **Workforce**. A new station's connection structures follow **Module race**; under **Any**, the race holding most of the planned habitats and production modules, or your smallest connection structures when those modules are all generic.
    - **Layout**: how the run lays the station out; the panel remembers the last choice.
      - **Cube** (the default): a square base, the station as close to a cube as its modules and docks allow. It takes extra-large habitats and storage where they fit, which usually makes the station faster to build, on a larger plot.
-     - **Small plot**: a base chosen for a small plot, up to 2.5 times as long as wide. For a new station it also tries the base of **Cube** when that may need less, and keeps the smaller plot. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve.
+     - **Compact**: a base chosen for a small plot, up to 2.5 times as long as wide. For a new station it also tries the base of **Cube** when that may need less, and keeps the smaller plot. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve.
      - **Fewer connectors**, for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station). A plan with extra-large modules is calculated a second time without them, unless you unticked a module: they stay only when that saves connection modules or, with as many of these, plot. The plan without them can need a dock area or pier more or less. The plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
 
-     A standing station keeps its place; in **Cube** and **Small plot** it grows on its shorter side first.
+     A standing station keeps its place; in **Cube** and **Compact** it grows on its shorter side first.
    - **Full production chain**: every intermediate ware down to raw resources and energy.
    - **Workforce**: habitats for the workforce of the planned modules, and the race of that workforce, which sets what it eats. The list holds the races of your habitat blueprints. On an existing station it starts unticked while the station has no habitat.
    - **Self-sufficient workforce**: with **Full production chain** and **Workforce**, the food and medicine of that workforce too.
@@ -128,7 +128,7 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 3. If the game's editor still refuses a module after a few retries, the run removes every module it placed and starts the placement over, once. A second refusal removes everything again.
 
-   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. **Cube** and **Small plot** need a connection structure with six arms among your blueprints; **Fewer connectors** does not. An upgrade without one goes on at the free connections of the station.
+   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. **Cube** and **Compact** need a connection structure with six arms among your blueprints; **Fewer connectors** does not. An upgrade without one goes on at the free connections of the station.
 4. When the run ends the panel folds to its result and says what is left to do: check the plan, change what you like by hand, and press **Confirm module changes** as usual. After a **Stop** the modules placed so far stay in the plan. **Fit plot** fits the plot to the planned modules, so a plot the run grew is not paid larger than needed. **Reset** starts the target over from what the station has. While a plot's licence is still due (a new plot before its run, or after a **Module list** run, which grows the plot without asking), the panel shows it as an additional licence fee, on top of what was paid, with its own **Buy licence**.
 
 ![A finished run: 192 modules placed, 0 failed, the plan waiting for Confirm module changes](docs/images/build_menu_done.png)
@@ -197,7 +197,7 @@ In the game's Extension Options, the Station Architect page has five settings:
 - Changed
   - Extra-large habitats and storage (as the Argon Housing Spire) are planned too when they are filled well and not oversized; **Fewer connectors** keeps them only when they save connection modules or plot
   - Of habitats or storage modules that hold the same, one that takes more than twice the space of the smallest is no longer taken: far smaller plots with some total conversions
-  - **Small plot** also tries the base of **Cube** for a new station and keeps the smaller plot
+  - **Compact** also tries the base of **Cube** for a new station and keeps the smaller plot
   - The layout is chosen in the panel and the map dialog, no longer in the options
   - When a layout does not work out, the panel stays open, gives the reason and names the other layouts to try
   - The result of a run says what is left to do, and the panel says why the button is off
@@ -209,8 +209,9 @@ In the game's Extension Options, the Station Architect page has five settings:
   - Folding the panel keeps unfinished targets
   - Needs Extra UI API 1.08 or higher
   - "Keep storage hours for later stations" is now the option **Storage hours**
+  - Layout **Small plot** is now called **Compact**
 - Removed
-  - Layout **Long**: **Cube** and **Small plot** need less plot; where it was chosen, **Cube** takes its place
+  - Layout **Long**: **Cube** and **Compact** need less plot; where it was chosen, **Cube** takes its place
 - Fixed
   - The list of planned modules was missing on small screens
   - A ship fabrication or maintenance bay without room was counted among the docks and piers: the question names it now

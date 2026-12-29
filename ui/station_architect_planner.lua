@@ -81,7 +81,7 @@ local planner = {
   livingStart = 0.3,          -- share of the turns done before the habitats and what only feeds them
   idleFactor = 10,            -- a producer over this many times its demand: a better fit, else a warning
   hugeLoad = 0.7,             -- an extra-large habitat or storage: the least share of it the plan fills
-  hugeBody = 5,               -- and the most space per capacity, in times the largest regular one's; hugeSmall in the layout Small plot
+  hugeBody = 5,               -- and the most space per capacity, in times the largest regular one's; hugeSmall in the layout Compact
   hugeSmall = 1,
   bulky = 2,                  -- of modules with equal capacity, one over this many times the space of the smallest is taken last
   -- set -> catalogue of owned module blueprints
