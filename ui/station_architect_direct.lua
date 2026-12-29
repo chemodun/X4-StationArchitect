@@ -626,6 +626,16 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       end
     end
   end
+  do -- without a connector that branches, modules with too few connections never make one station
+    local branch, n, ends = false, 0, 0
+    for _, m in ipairs(conAll) do
+      branch = branch or #M[m].snaps > 2
+    end
+    for _, it in ipairs(case.items) do
+      n, ends = n + it.count, ends + it.count * #M[it.macro].snaps
+    end
+    if not branch and ends < 2 * (n - 1) then return nil, W, asked end
+  end
   local jr -- journal of added nodes
   local LIMIT, CC, MISS = huge, 1, P.miss -- connectors allowed, weight of a connector and of a missing module
   local function place(p, e, item, turn)
