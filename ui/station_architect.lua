@@ -3830,7 +3830,7 @@ function sab.DisplayPanel()
     prow = status:addRow(true, {})
     prow[1]:createText(progressDetail, { halign = "left", minRowHeight = buttonHeight, wordwrap = true })
     contentY = status.properties.y + status:getVisibleHeight() + Helper.borderSize
-  elseif progressText() ~= "" and not (sab.lastRun and sab.Editor() and macroDataOk() and noBays(sab.tab, form and form.choices)) then
+  elseif progressText() ~= "" and not (sab.lastRun and not isWarning(sab.lastRun) and sab.Editor() and macroDataOk() and noBays(sab.tab, form and form.choices)) then
     contentY = messageRow(frame, 3, contentY, buttonHeight, progressText, resultColor)
   else
     local hint = idleHint(sab.tab, form and form.ok and form.plan or nil, form and form.choices)
@@ -3875,9 +3875,9 @@ function sab.DisplayPanel()
     button(12, ReadText(PAGE, 104), true, function() sab.StopRun("stopped") end)
   elseif target then
     -- nothing to add: every goal is at what the station has
-    local adds = plan ~= nil and plan.adds
+    local adds = plan ~= nil and plan.adds and #sab.planner.Bill(plan) > 0
     button(4, ReadText(PAGE, 103), function() return adds and sab.run == nil and not sab.RoomChecking() and sab.RouteOk() end, sab.RunTarget,
-      not adds and plan and idleHint(sab.tab, plan, form.choices) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
+      not adds and plan and not plan.adds and idleHint(sab.tab, plan, form.choices) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
     button(4, ReadText(PAGE, 105), sab.CanOptimizePlot(), sab.OptimizePlot, ReadText(PAGE, 201))
     button(4, ReadText(1001, 3318), true, sab.ResetTarget, ReadText(PAGE, 202))
   else
@@ -3951,7 +3951,7 @@ function sab.DisplayDialog()
       d.form = id
       dirty()
     end)
-  local hint = form.ok and idleHint(d.form, form.plan, form.choices)
+  local hint = idleHint(d.form, form.ok and form.plan or nil, form.choices)
   if hint then formY = messageRow(frame, 3, formY, buttonHeight, hint) end
   -- the room bar and the buttons
   local bottom = Helper.viewHeight - y - Helper.frameBorder - 2 * (Helper.scaleY(buttonHeight) + Helper.borderSize)

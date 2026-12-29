@@ -711,22 +711,6 @@ local function rateOf(p, fraction, sunlight)
   return math.max(0, p.rate * (1 + fx.work * fraction) * (1 + fx.sunlight * (sunlight - 1)))
 end
 
--- Whether the sector's sunlight counts for the plan: a module that depends on it is planned or stands, or the full
--- production chain would make its ware and the player did not untick that.
-function planner.UsesSunlight(cat, plan)
-  local t, demand, left = plan.target, false, false
-  for _, e in ipairs(cat.production) do
-    for _, p in ipairs(e.products) do
-      if p.effects and p.effects.sunlight ~= 0 then
-        if (plan.counts[e.macro] or 0) > 0 or planner.ModuleCount(t.station, e.macro) > 0 then return true end
-        demand = demand or t.fullCycle and (plan.consumed[p.ware] or 0) > 0
-        left = left or (plan.excluded or {})[e.macro] ~= nil
-      end
-    end
-  end
-  return demand and not left
-end
-
 -- The workforce fraction an existing station's producers run at (0 without a station or producers).
 local function liveWorkforceFraction(station)
   if not station or #(GetProductionModules(station) or {}) == 0 then return 0 end
@@ -794,6 +778,32 @@ local function moduleEntry(cat, macro)
   end
   foreign[macro] = e or false
   return e
+end
+
+local function followsSunlight(e)
+  for _, p in ipairs(e and e.products or {}) do
+    if p.effects and p.effects.sunlight ~= 0 then return true end
+  end
+  return false
+end
+
+-- Whether the sector's sunlight counts for the plan: a module that depends on it is planned or stands, or the full
+-- production chain would make its ware and the player did not untick that.
+function planner.UsesSunlight(cat, plan)
+  local t, demand, left = plan.target, false, false
+  for macro in pairs(plan.counts) do
+    if followsSunlight(cat.byMacro[macro]) then return true end
+  end
+  for _, macro in ipairs(t.station and stationMacros(t.station) or {}) do
+    if followsSunlight(moduleEntry(cat, macro)) then return true end
+  end
+  for _, e in ipairs(t.fullCycle and cat.production or {}) do
+    if followsSunlight(e) then
+      for _, p in ipairs(e.products) do demand = demand or (plan.consumed[p.ware] or 0) > 0 end
+      left = left or (plan.excluded or {})[e.macro] ~= nil
+    end
+  end
+  return demand and not left
 end
 
 -- The station's regular producers of a ware (built and planned) by group, fastest first: { sig, count, entry };
@@ -981,10 +991,11 @@ local function stationLacks(target)
   return lack
 end
 
--- The station's storage beyond what its own flows fill in `hours`, planned modules included: m3 per cargo type,
+-- The station's storage beyond what its own flows fill in `hours`, planned modules included, its shortfalls
+-- (`lacks`, in the new flows) left out: m3 per cargo type,
 -- and one pool { tags, m3 } per kind of storage that holds several types, after the types it serves took their
 -- shortfall from it. A type short of storage has no spare.
-local function storageSpare(station, set, hours)
+local function storageSpare(station, set, hours, lacks)
   local cat = planner.Catalogue(set or "")
   local p = stationProfile(station, set)
   local spare, pools, byTags, wares = {}, {}, {}, {}
@@ -995,7 +1006,7 @@ local function storageSpare(station, set, hours)
     local ware = planner.Ware(w)
     if not ware.processed and ware.transport then
       local now = planner.Current(station, w)
-      spare[ware.transport] = (spare[ware.transport] or 0) - hours * math.max(now.production, now.consumption) * ware.volume
+      spare[ware.transport] = (spare[ware.transport] or 0) - hours * math.max(now.production, now.consumption - (lacks[w] or 0)) * ware.volume
     end
   end
   for _, macro in ipairs(stationMacros(station)) do
@@ -1638,7 +1649,7 @@ function planner.Plan(target)
   -- the station's spare storage holds the new flows first (plan.storageCredit, m3 per cargo type)
   local hours = target.storageHours or planner.storageHours
   local spare, pools = {}, {}
-  if not plan.newStation then spare, pools = storageSpare(target.station, set, hours) end
+  if not plan.newStation then spare, pools = storageSpare(target.station, set, hours, lack.wares) end
   local transports = {}
   for transport in pairs(m3) do transports[#transports + 1] = transport end
   table.sort(transports)
@@ -1729,8 +1740,9 @@ function planner.Current(station, ware)
   local engineMade = tonumber(C.GetContainerWareProduction(station, ware, true)) or 0
   local production = engineMade
   local engineUse = (tonumber(C.GetContainerWareConsumption(station, ware, true)) or 0) - (not sab.countResearch and researchUse(station)[ware] or 0)
-  local consumption = math.max(0, engineUse) + (Helper.getWorkforceConsumption(station, ware) or 0)
-  local pending, modules, converted = 0, 0, 0
+  local workforceUse = Helper.getWorkforceConsumption(station, ware) or 0
+  local consumption = math.max(0, engineUse)
+  local pending, modules, converted, housed, unhoused = 0, 0, 0, 0, false
   local menu = sab.menu
   local inMenu = menu and menu.shown and menu.holomap ~= 0 and menu.container == station
   local cat = planner.Catalogue(inMenu and menu.set or "")
@@ -1779,23 +1791,29 @@ function planner.Current(station, ware)
       else
         local prod, cons = processingBalance(cat, e.macro, ware)
         production, consumption = production + prod, consumption + cons
+        housed = housed + (((moduleEntry(cat, e.macro) or {}).needs or {})[ware] or 0)
       end
     end
     -- the engine still counts what the plan takes out, at the workforce of now, converters nominal; processing modules it never did,
     -- nor every other one: no more than its own count goes
     local outMade, outUsed = 0, 0
+    local live, sun
     for _, r in ipairs(menu.removedModules or {}) do
       local entry = not IsMacroClass(r.macro, "processingmodule") and moduleEntry(cat, r.macro) or nil
       if entry and not IsComponentConstruction(ConvertStringTo64Bit(tostring(r.component))) then
         local converter = sectionUse(entry)
-        local sun = GetComponentData(GetComponentData(station, "sectorid"), "sunlight") or 1
+        live = live or liveWorkforceFraction(station)
+        sun = sun or GetComponentData(GetComponentData(station, "sectorid"), "sunlight") or 1
+        unhoused = unhoused or entry.needs ~= nil
         for _, p in ipairs(entry.products or {}) do
-          if p.ware == ware then outMade = outMade + (converter and p.rate or rateOf(p, liveWorkforceFraction(station), sun)) end
+          if p.ware == ware then outMade = outMade + (converter and p.rate or rateOf(p, live, sun)) end
           outUsed = outUsed + (p.resources[ware] or 0)
         end
       end
     end
     production, consumption = production - math.min(outMade, engineMade), consumption - math.min(outUsed, math.max(0, engineUse))
+    -- a habitat taken out: no more residents than the ones that stay can house
+    if unhoused then workforceUse = math.min(workforceUse, housed) end
   else
     for _, module in ipairs(GetProductionModules(station) or {}) do count(GetComponentData(module, "macro"), true) end
     local n = C.GetNumStationModules(station, false, false)
@@ -1808,6 +1826,7 @@ function planner.Current(station, ware)
       if prod > 0 then modules = modules + 1 end
     end
   end
+  consumption = consumption + workforceUse
   local net, regular = production - consumption, production - converted
   local extra = modules
   if modules > 0 and regular > 0 then
