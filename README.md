@@ -71,7 +71,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
    - **Layout**: how the run lays the station out; the panel remembers the last choice.
      - **Cube** (the default): a square base, the station as close to a cube as its modules and docks allow.
      - **Small plot**: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve.
-     - **Few connectors**, for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station), the plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
+     - **Fewer connectors**, for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station), the plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
 
      A standing station keeps its place; in **Cube** and **Small plot** it grows on its shorter side first.
    - **Full production chain**: every intermediate ware down to raw resources and energy.
@@ -116,11 +116,11 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 ### Place modules
 
-1. Press **Place modules**. The run first finds a layout. When a pier or dock area finds no room within the plot limit (20 km, more with the option **Largest plot** or on a larger plot), the panel says how many and asks whether to **Continue** without them; the result line counts the docks left out. Where the plot costs money, it then shows the plot size it needs and the licence price, and places nothing until you press **Buy licence**; **Cancel** ends the run at either question. A layout with **Few connectors** that needs a much larger plot than usual asks before it goes on, too.
+1. Press **Place modules**. The run first finds a layout. When a pier or dock area finds no room within the plot limit (20 km, more with the option **Largest plot** or on a larger plot), the panel says how many and asks whether to **Continue** without them; the result line counts the docks left out. Where the plot costs money, it then shows the plot size it needs and the licence price, and places nothing until you press **Buy licence**; **Cancel** ends the run at either question. A layout with **Fewer connectors** that needs a much larger plot than usual asks before it goes on, too.
 
 ![A run waiting for the plot licence](docs/images/panel_licence.png)
 
-2. The run places the modules one after another, in stages from the bottom up: the station works after its first stage and every stage adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first stage with one pier and one dock area and grows from that pier (with **Few connectors** the few modules they hang on come before them); habitats and the modules that only feed them come after 30 % of the stages, spread evenly over the rest. The panel shows the progress and the stage, and **Stop** halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The list of saved construction plans is off until the run ends. The menu's lists are rebuilt once when the run ends, not after every module.
+2. The run places the modules one after another, in stages from the bottom up: the station works after its first stage and every stage adds output, its storage and production chain from energy up, the final product last, then the dock areas and piers its trade needs. A new station opens its first stage with one pier and one dock area and grows from that pier (with **Fewer connectors** the few modules they hang on come before them); habitats and the modules that only feed them come after 30 % of the stages, spread evenly over the rest. The panel shows the progress and the stage, and **Stop** halts the run after the current module. Changing the plan by hand stops the run too, and closing the build menu ends it. The list of saved construction plans is off until the run ends. The menu's lists are rebuilt once when the run ends, not after every module.
 
 ![A run in progress](docs/images/panel_running.png)
 
@@ -128,7 +128,7 @@ Their scrap metal feeds the scrap recycling modules that make your target wares 
 
 3. If the game's editor still refuses a module after a few retries, the run removes every module it placed and starts the placement over, once. A second refusal removes everything again.
 
-   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. **Cube** and **Small plot** need a connection structure with six arms among your blueprints; **Few connectors** does not. An upgrade without one goes on at the free connections of the station.
+   A layout that does not work out is never swapped for another one: the run stops with nothing placed, the panel stays open, gives the reason and names the layouts you can try instead. **Cube** and **Small plot** need a connection structure with six arms among your blueprints; **Fewer connectors** does not. An upgrade without one goes on at the free connections of the station.
 4. When the run ends the panel folds to its result and says what is left to do: check the plan, change what you like by hand, and press **Confirm module changes** as usual. After a **Stop** the modules placed so far stay in the plan. **Fit plot** fits the plot to the planned modules, so a plot the run grew is not paid larger than needed. **Reset** starts the target over from what the station has. While a plot's licence is still due (a new plot before its run, or after a **Module list** run, which grows the plot without asking), the panel shows it as an additional licence fee, on top of what was paid, with its own **Buy licence**.
 
 ![A finished run: 192 modules placed, 0 failed, the plan waiting for Confirm module changes](docs/images/build_menu_done.png)
@@ -191,7 +191,7 @@ In the game's Extension Options, the Station Architect page has five settings:
 ### [Unreleased]
 
 - Added
-  - Layout **Few connectors** for new stations: modules snap directly onto each other
+  - Layout **Fewer connectors** for new stations: modules snap directly onto each other
   - Works on the native Linux version of the game, 8.00 too
   - The panel shows the least a plan costs to build before anything is placed, and the sunlight it reckons with
 - Changed
