@@ -15,6 +15,9 @@ local abs, min, max, floor, ceil, huge, exp = math.abs, math.min, math.max, math
 -- case = { items = { { macro, count, turn } }, modules = { [macro] = { box = { c, h }, snaps = { { name, pos, dir } }, zones = { { min, max } }, connector } } };
 -- BUDGET: km3 of plot, TOTAL: work units, most: the plot limit in km, tick(done, total): called while it works, weights: overrides of P.
 -- Returns the nodes in build order (nil: none), the work done and the plot it went for. Same input, same result.
+local band, bxor = bit.band, bit.bxor
+local BIT = {} -- a lone bit's number
+for i = 0, 31 do BIT[bit.lshift(1, i)] = i end
 ---@async
 local function crossesOf(nodes)
   local n = 0
@@ -197,8 +200,45 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   local pool, conns = {}, 0
   local bb = { 0, 0, 0, 0, 0, 0 }
   local LOG, LN = {}, 0 -- every node ever put down, for the caches
+  -- bodies by slabs of 1 km, as bit sets of 32 slots a word: LO.. those that begin in a slab or before it, HI.. those that end in it or after
+  local modules = 0
+  for _, it in ipairs(case.items) do modules = modules + (it.count or 1) end
+  local SLABS, WORDS = 24, max(64, ceil(modules / 8)) -- room for four times the modules
+  local LOX, LOY, LOZ, HIX, HIY, HIZ, slots, slotted, NS = {}, {}, {}, {}, {}, {}, {}, {}, 0
+  for i = 0, SLABS * WORDS do
+    LOX[i], LOY[i], LOZ[i], HIX[i], HIY[i], HIZ[i] = 0, 0, 0, 0, 0, 0
+  end
+  local function slab(v)
+    v = floor(v / 1000) + SLABS / 2
+    return (v < 0 and 0 or v >= SLABS and SLABS - 1 or v) * WORDS
+  end
+  local function mark(n, v) -- v: the slot's bit, negative to take it out
+    local w, top = n.word, (SLABS - 1) * WORDS
+    for b = slab(n.x1) + w, top + w, WORDS do LOX[b] = LOX[b] + v end
+    for b = slab(n.y1) + w, top + w, WORDS do LOY[b] = LOY[b] + v end
+    for b = slab(n.z1) + w, top + w, WORDS do LOZ[b] = LOZ[b] + v end
+    for b = w, slab(n.x2) + w, WORDS do HIX[b] = HIX[b] + v end
+    for b = w, slab(n.y2) + w, WORDS do HIY[b] = HIY[b] + v end
+    for b = w, slab(n.z2) + w, WORDS do HIZ[b] = HIZ[b] + v end
+  end
+  local function take(n)
+    local s = slots[#slots]
+    if s then
+      slots[#slots] = nil
+    else
+      s, NS = NS, NS + 1
+    end
+    slotted[s], n.slot, n.word = n, s, floor(s / 32)
+    mark(n, 2 ^ (s % 32))
+  end
+  local function give(n)
+    mark(n, -2 ^ (n.slot % 32))
+    slotted[n.slot] = nil
+    slots[#slots + 1] = n.slot
+  end
   local function add(n)
     N = N + 1
+    take(n)
     node[N], n.i = n, N
     LN = LN + 1
     LOG[LN] = n
@@ -222,6 +262,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     node[l] = nil
     N = N - 1
     n.i = nil
+    give(n)
     if #n.pose.z > 0 then
       local w = 0
       for r = 1, ZN do
@@ -311,13 +352,19 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     x1, y1, z1, x2, y2, z2 = x1 + 0.45, y1 + 0.45, z1 + 0.45, x2 - 0.45, y2 - 0.45, z2 - 0.45
     local i = last
     if i <= N and x1 < X2[i] and x2 > X1[i] and y1 < Y2[i] and y2 > Y1[i] and z1 < Z2[i] and z2 > Z1[i] and i ~= q then return i end
-    for i = 1, N do
-      if x1 < X2[i] and x2 > X1[i] and y1 < Y2[i] and y2 > Y1[i] and z1 < Z2[i] and z2 > Z1[i] and i ~= q then
-        last = i
-        return i
+    local a, b, c, d, e, f = slab(x2), slab(y2), slab(z2), slab(x1), slab(y1), slab(z1)
+    local hit
+    for w = 0, floor((NS - 1) / 32) do
+      local m = band(LOX[a + w], HIX[d + w], LOZ[c + w], HIZ[f + w], LOY[b + w], HIY[e + w])
+      while m ~= 0 do
+        local low = band(m, -m)
+        m = bxor(m, low)
+        i = slotted[w * 32 + BIT[low]].i
+        if (not hit or i < hit) and i ~= q and x1 < X2[i] and x2 > X1[i] and y1 < Y2[i] and y2 > Y1[i] and z1 < Z2[i] and z2 > Z1[i] then hit = i end
       end
     end
-    return nil
+    last = hit or last
+    return hit
   end
   -- candidates: every pose of a macro on one connection of a node, with the node last seen in its way
   local function staticOk(p, x, y, z, par)
@@ -367,104 +414,92 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     end
     local l = t[macro]
     if l then return l end
+    -- the poses that go with the carrier's own: the same for every node of its pose
+    local s = n.pose.s[k]
+    if s.fg ~= JG then s.f, s.fg = {}, JG end
+    local ok = s.f[macro]
+    if not ok then
+      ok = {}
+      s.f[macro] = ok
+      for _, p in ipairs(posesOf(jointOf(s), macro)) do
+        if staticOk(p, n.x + s.x, n.y + s.y, n.z + s.z, n) then ok[#ok + 1] = p end
+      end
+    end
+    local x, y, z = n.x + s.x, n.y + s.y, n.z + s.z
     l = {}
     t[macro] = l
-    local s = n.pose.s[k]
-    local x, y, z = n.x + s.x, n.y + s.y, n.z + s.z
-    for _, p in ipairs(posesOf(jointOf(s), macro)) do
-      if staticOk(p, x, y, z, n) then
-        local b = p.b
-        l[#l + 1] = {
-          p = p,
-          x = x,
-          y = y,
-          z = z,
-          x1 = x + b[1],
-          y1 = y + b[2],
-          z1 = z + b[3],
-          x2 = x + b[4],
-          y2 = y + b[5],
-          z2 = z + b[6],
-          at = -1e9,
-          wit = false,
-          zoned = #p.z > 0,
-          node = false,
-        }
-        CN = CN + 1
-      end
+    for i = 1, #ok do
+      local p = ok[i]
+      local b = p.b
+      l[i] = { x + b[1], y + b[2], z + b[3], x + b[4], y + b[5], z + b[6], p, -1e9, false, false }
     end
+    CN = CN + #ok
     return l
   end
-  local function clash(c, m) -- candidate c against the standing node m
-    if c.x1 + 0.45 < m.x2 and c.x2 - 0.45 > m.x1 and c.y1 + 0.45 < m.y2 and c.y2 - 0.45 > m.y1 and c.z1 + 0.45 < m.z2 and c.z2 - 0.45 > m.z1 then
-      return true
-    end
-    if m.zoned then
-      for _, w in ipairs(m.pose.z) do
-        if
-          c.x1 < m.x + w[4] + 10
-          and c.x2 > m.x + w[1] - 10
-          and c.y1 < m.y + w[5] + 10
-          and c.y2 > m.y + w[2] - 10
-          and c.z1 < m.z + w[6] + 10
-          and c.z2 > m.z + w[3] - 10
-        then
-          return true
-        end
-      end
-    end
-    if c.zoned then
-      for _, w in ipairs(c.p.z) do
-        if
-          m.x1 < c.x + w[4] + 10
-          and m.x2 > c.x + w[1] - 10
-          and m.y1 < c.y + w[5] + 10
-          and m.y2 > c.y + w[2] - 10
-          and m.z1 < c.z + w[6] + 10
-          and m.z2 > c.z + w[3] - 10
-        then
-          return true
-        end
+  local function lanes(c, m) -- does the standing node m stand in a lane of the candidate c
+    local p = c[7]
+    local b = p.b
+    local x, y, z = c[1] - b[1], c[2] - b[2], c[3] - b[3]
+    for _, w in ipairs(p.z) do
+      if
+        m.x1 < x + w[4] + 10
+        and m.x2 > x + w[1] - 10
+        and m.y1 < y + w[5] + 10
+        and m.y2 > y + w[2] - 10
+        and m.z1 < z + w[6] + 10
+        and m.z2 > z + w[3] - 10
+      then
+        return true
       end
     end
     return false
   end
-  local function fits(c, par)
-    W = W + 1
-    local w = c.wit
-    if w and w.i then return false end
-    if LN - c.at < N then
-      for i = c.at + 1, LN do
+  local function clash(c, m) -- candidate c against the standing node m
+    local x1, y1, z1, x2, y2, z2 = c[1], c[2], c[3], c[4], c[5], c[6]
+    if x1 + 0.45 < m.x2 and x2 - 0.45 > m.x1 and y1 + 0.45 < m.y2 and y2 - 0.45 > m.y1 and z1 + 0.45 < m.z2 and z2 - 0.45 > m.z1 then return true end
+    if m.zoned then
+      for _, w in ipairs(m.pose.z) do
+        if x1 < m.x + w[4] + 10 and x2 > m.x + w[1] - 10 and y1 < m.y + w[5] + 10 and y2 > m.y + w[2] - 10 and z1 < m.z + w[6] + 10 and z2 > m.z + w[3] - 10 then
+          return true
+        end
+      end
+    end
+    return c[7].z[1] ~= nil and lanes(c, m)
+  end
+  local function fits(c, par) -- a candidate whose blocker is gone
+    local x1, y1, z1, x2, y2, z2 = c[1], c[2], c[3], c[4], c[5], c[6]
+    if LN - c[8] < N then
+      for i = c[8] + 1, LN do
         local m = LOG[i]
-        if m.i and m ~= par and clash(c, m) then
-          c.wit = m
+        if m.i and m ~= par and (m.zoned or c[7].z[1] or x1 + 0.45 < m.x2 and x2 - 0.45 > m.x1) and clash(c, m) then
+          c[9] = m
           return false
         end
       end
     else
-      local i = bodyHit(c.x1, c.y1, c.z1, c.x2, c.y2, c.z2, par.i or 0)
+      local i = bodyHit(x1, y1, z1, x2, y2, z2, par.i or 0)
       if i then
-        c.wit = node[i]
+        c[9] = node[i]
         return false
       end
-      if c.zoned then
+      if c[7].z[1] then
         for i = 1, N do
           if node[i] ~= par and clash(c, node[i]) then
-            c.wit = node[i]
+            c[9] = node[i]
             return false
           end
         end
       else
         for i = 1, ZN do
-          if zn[i] ~= par and clash(c, zn[i]) then
-            c.wit = zn[i]
+          if x1 < zx2[i] and x2 > zx1[i] and y1 < zy2[i] and y2 > zy1[i] and z1 < zz2[i] and z2 > zz1[i] and zn[i] ~= par then
+            c[9] = zn[i]
             return false
           end
         end
       end
     end
-    c.at = LN
-    return inPlot(max(bb[4], c.x2) - min(bb[1], c.x1), max(bb[5], c.y2) - min(bb[2], c.y1), max(bb[6], c.z2) - min(bb[3], c.z1))
+    c[8] = LN
+    return inPlot(max(bb[4], x2) - min(bb[1], x1), max(bb[5], y2) - min(bb[2], y1), max(bb[6], z2) - min(bb[3], z1))
   end
 
   local ends, EN = {}, 0
@@ -615,11 +650,15 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       local e = ends[i]
       rest()
       if e.turn <= it.turn and (not on or e.n == on) and rnd() > P.blink then
-        for _, c in ipairs(candsOf(e.n, e.k, it.macro)) do
-          if fits(c, e.n) then
-            local s = score(c.p, e, e.x, e.y, e.z, it.turn)
+        local l, n = candsOf(e.n, e.k, it.macro), e.n
+        W = W + #l
+        for i = 1, #l do
+          local c = l[i]
+          local w = c[9]
+          if not (w and w.i) and fits(c, n) then
+            local s = score(c[7], e, e.x, e.y, e.z, it.turn)
             if s and (not bs or s < bs) then
-              bs, bp, be = s, c.p, e
+              bs, bp, be = s, c[7], e
             end
           end
         end
@@ -639,22 +678,28 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       if e.turn <= it.turn and (not on or e.n == on) then
         for _, m in ipairs(conMulti) do
           for _, c in ipairs(candsOf(e.n, e.k, m)) do
-            if fits(c, e.n) then
+            W = W + 1
+            local p, w = c[7], c[9]
+            if not (w and w.i) and fits(c, e.n) then
               local s
-              local n = c.node
+              local n = c[10]
               if not n then
-                n = mk(c.p, e.x, e.y, e.z, e.n, e.k, nil, e.turn)
-                c.node = n
+                n = mk(p, e.x, e.y, e.z, e.n, e.k, nil, e.turn)
+                c[10] = n
               end
-              for k = 1, c.p.ns do
-                if k ~= c.p.own then
-                  for _, q in ipairs(candsOf(n, k, it.macro)) do
-                    if fits(q, n) then
-                      s = s or score(c.p, e, e.x, e.y, e.z, it.turn) or huge
+              for k = 1, p.ns do
+                if k ~= p.own then
+                  local l, at = candsOf(n, k, it.macro), p.s[k]
+                  for i = 1, #l do
+                    local q = l[i]
+                    w = q[9]
+                    W = W + 1
+                    if not (w and w.i) and fits(q, n) then
+                      s = s or score(p, e, e.x, e.y, e.z, it.turn) or huge
                       if s == huge or (bs and s > bs + 0.5) then break end
-                      local s2 = score(q.p, e, q.x, q.y, q.z, it.turn)
+                      local s2 = score(q[7], e, n.x + at.x, n.y + at.y, n.z + at.z, it.turn)
                       if s2 and (not bs or s + s2 < bs) then
-                        bs, bn, be, bq, bk = s + s2, n, e, q.p, k
+                        bs, bn, be, bq, bk = s + s2, n, e, q[7], k
                       end
                     end
                   end
@@ -688,9 +733,10 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       if e and e.turn <= it.turn then
         local l = candsOf(e.n, e.k, conAll[ri(#conAll)])
         local c = l[ri(#l)]
-        if c and fits(c, e.n) then
+        if c then W = W + 1 end
+        if c and not (c[9] and c[9].i) and fits(c, e.n) then
           W = W + EN / 4
-          local n = mk(c.p, e.x, e.y, e.z, e.n, e.k, nil, e.turn)
+          local n = mk(c[7], e.x, e.y, e.z, e.n, e.k, nil, e.turn)
           add(n)
           afterAdd(n)
           jr[#jr + 1] = n
@@ -764,7 +810,9 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     return c
   end
   local function save(c)
-    c = c + 0.3 * chance() + (over and 1000 + DX * DY * DZ / 1e9 or 0)
+    c = c + (over and 1000 + DX * DY * DZ / 1e9 or 0)
+    if best and c >= best.cost then return end
+    c = c + 0.3 * chance()
     if best and c >= best.cost then return end
     -- the bill's order, each module right after what it hangs on
     local order, l, put = {}, {}, {}
@@ -924,6 +972,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     for i = N, 1, -1 do
       local n = node[i]
       n.i = nil
+      give(n)
       n.used = {}
       if n.pose.own then n.used[n.pose.own] = n.par end
       n.kids = 0
