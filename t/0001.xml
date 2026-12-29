@@ -118,6 +118,7 @@
       <t id="231">No blueprint of a storage: %s</t>
       <t id="232">No blueprint of a fabrication or maintenance bay</t>
       <t id="233">Every planned module is unticked: tick at least one</t>
+      <t id="234">No blueprint of a habitat</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Planning</t>

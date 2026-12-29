@@ -1615,6 +1615,8 @@ function planner.Plan(target)
   for _, macro in ipairs(idle) do
     warn(230, cat.byMacro[macro].name, math.floor(prodCounts[macro] / prodShares[macro]))
   end
+  plan.noHabitat = target.workforce and plan.workforce + lack.workforce > lack.spare and #candidates(cat.habitation, race) == 0
+  if plan.noHabitat then warn(234) end
   plan.workforceCapacity = lack.spare
   for macro, n in pairs(habCounts) do
     counts[macro] = n

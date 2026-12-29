@@ -3016,13 +3016,16 @@ end
 -- Whether the Ships tab has nothing to offer: no bay blueprint and none planned.
 local function noBays(form, choices) return form == "ships" and choices ~= nil and #choices.bays == 0 and #sab.target.bayOrder == 0 end
 
--- why Run is off on a form: nothing chosen yet, or nothing above what the station has; nil when the plan adds something
+-- why Run is off on a form: nothing chosen yet, nothing above what the station has, or nothing left to place; nil when the bill has a module
 local function idleHint(form, plan, choices)
   if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or nil end
   if noBays(form, choices) then return ReadText(PAGE, 232) end
   if plan == nil then return nil end
   local t = sab.target
-  if plan.adds then return nil end
+  if plan.adds then
+    if #sab.planner.Bill(plan) > 0 then return nil end
+    return next(plan.excluded or {}) and ReadText(PAGE, 233) or plan.noHabitat and ReadText(PAGE, 234) or nil
+  end
   if #t.goals == 0 and #t.bayOrder == 0 and #t.special == 0 then return ReadText(PAGE, form == "ships" and 186 or 185) end
   return ReadText(PAGE, 188)
 end
@@ -3466,8 +3469,8 @@ local function previewTable(frame, tabOrder, y, height, idle, buttonHeight, ctx,
     local names = {}
     for w in pairs(plan.lacks.wares) do names[#names + 1] = sab.planner.Ware(w).name end
     table.sort(names)
-    if plan.lacks.workforce > 0 then names[#names + 1] = tostring(ReadText(PAGE, 120)) end
-    line(string.format(tostring(ReadText(PAGE, 146)), table.concat(names, ", ")))
+    if plan.lacks.workforce > 0 and not plan.noHabitat then names[#names + 1] = tostring(ReadText(PAGE, 120)) end
+    if #names > 0 then line(string.format(tostring(ReadText(PAGE, 146)), table.concat(names, ", "))) end
   end
   if plan.adds then
     local function m3(n) return ConvertIntegerString(math.floor(n), true, 0, true) end
@@ -3877,7 +3880,7 @@ function sab.DisplayPanel()
     -- nothing to add: every goal is at what the station has
     local adds = plan ~= nil and plan.adds and #sab.planner.Bill(plan) > 0
     button(4, ReadText(PAGE, 103), function() return adds and sab.run == nil and not sab.RoomChecking() and sab.RouteOk() end, sab.RunTarget,
-      not adds and plan and (plan.adds and next(plan.excluded or {}) and ReadText(PAGE, 233) or idleHint(sab.tab, plan, form.choices)) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
+      not adds and plan and idleHint(sab.tab, plan, form.choices) or sab.RoomChecking() and ReadText(PAGE, 192) or nil)
     button(4, ReadText(PAGE, 105), sab.CanOptimizePlot(), sab.OptimizePlot, ReadText(PAGE, 201))
     button(4, ReadText(1001, 3318), true, sab.ResetTarget, ReadText(PAGE, 202))
   else
