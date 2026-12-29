@@ -16,6 +16,14 @@ local abs, min, max, floor, ceil, huge, exp = math.abs, math.min, math.max, math
 -- BUDGET: km3 of plot, TOTAL: work units, most: the plot limit in km, tick(done, total): called while it works, weights: overrides of P.
 -- Returns the nodes in build order (nil: none), the work done and the plot it went for. Same input, same result.
 ---@async
+local function crossesOf(nodes)
+  local n = 0
+  for _, node in ipairs(nodes) do
+    if node.pose.m.conn then n = n + 1 end
+  end
+  return n
+end
+
 function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   local W = 0
   local P = {
@@ -31,6 +39,8 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     -- the search: starts and shapes, each one's share of the work, the temperature from t0 to t2 over ph, the first limit of connectors (times the
     -- lower bound), its fall, the share without success that raises it, the share after which the plot grows, the share spent on at the lower bound, rounds between two roots
     starts = 8, shapes = 3, share = 0.02, t0 = 0.6, t2 = 0.35, ph = 0.02, lim0 = 1.5, drop = 0.35, stall = 0.02, widen = 0.4, stay = 0.02, rr = 500, big = 4,
+    -- beat: connectors another plan needs; the search ends at the share tell when it is far from that
+    beat = nil, tell = 0.3, crossesOf = crossesOf,
     -- the caches' most: nodes put down, candidates, poses
     log = 2000, cands = 15000, poses = 6000,
   }
@@ -1063,6 +1073,13 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
         goal.done = true
         break
       end
+      if P.beat and now > P.tell then
+        if not best or P.crossesOf(best.l) > 1.5 * P.beat + 4 then
+          goal.done = true
+          break
+        end
+        P.beat = nil
+      end
       if HASTE then LIMIT = huge end
       t = (t - from) / P.ph
       if not best or over then -- no plan yet: first any number of connectors, then a larger plot
@@ -1374,9 +1391,9 @@ local function connectors(race)
 end
 
 -- The packer's case of the run's bill and the modules' volume in km3; nil when a module can not take part.
-local function caseOf(run)
+local function caseOf(run, items)
   local case, volume = { items = {}, modules = connectors(run.kitRace) }, 0
-  for _, it in ipairs(run.items) do
+  for _, it in ipairs(items) do
     if not it.isConnector then
       local d = case.modules[it.macro] or moduleData(it.macro)
       if not d then
@@ -1444,55 +1461,85 @@ local function emit(run, nodes)
   return crosses
 end
 
--- The layout over frames; without one the run stops (run.noLayout), one that needs far more plot than asked for is a question (run.largePlot).
----@async
-local function layout(run)
-  local case, volume = caseOf(run)
-  local nodes, units, asked
-  if case then
-    local limit, count = sab.plotLimit, #case.items
-    local last, budget = 0, max(1, volume * direct.plotFill)
-    local progress = { pack = 1, packs = 1, module = 0, modules = count }
-    run.packProgress = progress
-    nodes, units, asked = direct.Pack(
-      case,
-      budget,
-      max(direct.unitsLeast, min(direct.unitsMost, count * direct.unitsPerModule)),
-      min(limit[1], limit[2], limit[3]),
-      function(done, total)
-        if done - last > sab.grid.budget then
-          last = done
-          progress.module = min(count, floor(count * done / total))
-          coroutine.yield()
-        end
-      end,
-      direct.weights
-    )
-    if nodes then
-      local crosses = emit(run, nodes)
-      local km, b = { 0, 0, 0 }, run.plotBox
-      for i = 1, 3 do
-        km[i] = ceil((b.max[i] - b.min[i] + 20) / 1000 - 0.001)
-      end
-      local km3 = km[1] * km[2] * km[3]
-      sab.Debug(
-        "few connectors: %d modules, %d connectors, plot %d x %d x %d = %d km3 (%.0f asked for), %.0f M units, %.1f s, %.0f MB of Lua",
-        count,
-        crosses,
-        km[1],
-        km[2],
-        km[3],
-        km3,
-        budget,
-        units / 1e6,
-        getElapsedTime() - run.started,
-        collectgarbage("count") / 1024
-      )
-      if km3 > max(budget, asked) * direct.plotAccept then run.largePlot = km end
-      return
+-- The plot of the nodes: km per side.
+local function plotOf(nodes)
+  local lo, hi, km = { huge, huge, huge }, { -huge, -huge, -huge }, {}
+  for _, n in ipairs(nodes) do
+    local a, b = { n.x1, n.y1, n.z1 }, { n.x2, n.y2, n.z2 }
+    for i = 1, 3 do
+      lo[i], hi[i] = min(lo[i], a[i]), max(hi[i], b[i])
     end
   end
-  run.noLayout = true
+  for i = 1, 3 do
+    km[i] = ceil((hi[i] - lo[i] + 20) / 1000 - 0.001)
+  end
+  return km, km[1] * km[2] * km[3]
+end
+
+-- One plan's layout, or nil: { nodes, crosses, km, km3, room }; beat: the connectors another one needs.
+---@async
+local function pack(run, items, beat)
+  local case, volume = caseOf(run, items)
+  if not case then return nil end
+  local limit, count, progress = sab.plotLimit, #case.items, run.packProgress
+  local last, budget, weights = 0, max(1, volume * direct.plotFill), { beat = beat }
+  for k, v in pairs(direct.weights or {}) do
+    weights[k] = v
+  end
+  progress.module, progress.modules = 0, count
+  local nodes, units, asked = direct.Pack(
+    case,
+    budget,
+    max(direct.unitsLeast, min(direct.unitsMost, count * direct.unitsPerModule)),
+    min(limit[1], limit[2], limit[3]),
+    function(done, total)
+      if done - last > sab.grid.budget then
+        last = done
+        progress.module = min(count, floor(count * done / total))
+        coroutine.yield()
+      end
+    end,
+    weights
+  )
+  if not nodes then return nil end
+  local km, km3 = plotOf(nodes)
+  local crosses = crossesOf(nodes)
+  sab.Debug(
+    "few connectors: %d modules, %d connectors, plot %d x %d x %d = %d km3 (%.0f asked for), %.0f M units, %.1f s, %.0f MB of Lua",
+    count,
+    crosses,
+    km[1],
+    km[2],
+    km[3],
+    km3,
+    budget,
+    units / 1e6,
+    getElapsedTime() - run.started,
+    collectgarbage("count") / 1024
+  )
+  return { nodes = nodes, crosses = crosses, km = km, km3 = km3, room = max(budget, asked) }
+end
+
+-- The layout over frames; without one the run stops (run.noLayout), one that needs far more plot than asked for is a question (run.largePlot).
+-- A plan with extra-large modules is compared with the one without: they stay only for fewer connectors, or as many on a smaller plot.
+---@async
+local function layout(run)
+  run.packProgress = { pack = 1, packs = run.plain and 2 or 1, module = 0, modules = #run.items }
+  local best = pack(run, run.items)
+  if run.plain then
+    run.packProgress.pack = 2
+    local plain = pack(run, run.plain.items, best and best.crosses)
+    if plain and (not best or plain.crosses < best.crosses or plain.crosses == best.crosses and plain.km3 <= best.km3) then
+      sab.Debug("few connectors: the extra-large modules save no connector, left out")
+      best, run.turns, run.plainTaken = plain, run.plain.turns, true
+    end
+  end
+  if not best then
+    run.noLayout = true
+    return
+  end
+  emit(run, best.nodes)
+  if best.km3 > best.room * direct.plotAccept then run.largePlot = best.km end
 end
 
 -- Pack in the background; grid.Step runs it.

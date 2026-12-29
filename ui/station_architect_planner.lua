@@ -1497,7 +1497,7 @@ function planner.Plan(target)
       -- to smaller ones: it would feed a population the station never needs
       local need = math.max(0, workforce + lack.workforce - lack.spare)
       local cands = denseFirst(candidates(cat.habitation, race, regular))
-      need = takeHuge(cat.habitation, race, nil, cands, need, habCounts)
+      need = target.noHuge and need or takeHuge(cat.habitation, race, nil, cands, need, habCounts)
       ladder(fitting(cands, need), need, habCounts)
       for macro, n in pairs(habCounts) do capacity = capacity + cat.byMacro[macro].capacity * n end
       capacity = math.max(0, capacity + lack.spare - lack.workforce)
@@ -1722,7 +1722,8 @@ function planner.Plan(target)
       local function holds(e) return e.tags[transport] end
       local cands = denseFirst(candidates(cat.storage, moduleRace, function(e) return holds(e) and not e.huge end))
       if #cands == 0 then warn(231, transportName(transport)) end
-      storageUnits(cands, takeHuge(cat.storage, moduleRace, holds, cands, volume - credit, counts), counts)
+      local need = volume - credit
+      storageUnits(cands, target.noHuge and need or takeHuge(cat.storage, moduleRace, holds, cands, need, counts), counts)
     end
   end
   planDocks(plan, target, cat, lack, warn)
@@ -2296,13 +2297,25 @@ function planner.Print(plan)
   return table.concat(lines, "\n")
 end
 
+-- The turns without the plan's extra-large modules, for the layout few connectors to compare; nil when the player unticked a module.
+local function plainBill(target, plan)
+  if sab.Layout(plan.newStation) ~= "few" or next(target.exclude or {}) then return nil end
+  local cat, huge = planner.Catalogue(plan.set), false
+  for macro, n in pairs(plan.counts) do huge = huge or n > 0 and cat.byMacro[macro] ~= nil and cat.byMacro[macro].huge end
+  if not huge then return nil end
+  local spec = {}
+  for k, v in pairs(target) do spec[k] = v end
+  spec.noHuge = true
+  return planner.Turns(planner.Plan(spec))
+end
+
 -- Plan and start the run in one go, for eval and the Target tab.
 function planner.Run(target)
   local plan = planner.Plan(target)
   sab.Debug("planned:\n%s", planner.Print(plan))
   -- every goal is met already
   if not plan.adds then return nil, plan end
-  return sab.StartBill(planner.Turns(plan), { grid = true, moduleRace = target.moduleRace, roomShape = target.roomShape }), plan
+  return sab.StartBill(planner.Turns(plan), { grid = true, moduleRace = target.moduleRace, roomShape = target.roomShape, plain = plainBill(target, plan) }), plan
 end
 
 sab.planner = planner

@@ -71,7 +71,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
    - **Layout**: how the run lays the station out; the panel remembers the last choice.
      - **Cube** (the default): a square base, the station as close to a cube as its modules and docks allow.
      - **Small plot**: a base chosen for a small plot, up to 2.5 times as long as wide. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve.
-     - **Fewer connectors**, for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station), the plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
+     - **Fewer connectors**, for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station). A plan with extra-large modules is calculated a second time without them, unless you unticked a module: they stay only when that saves connection modules or, with as many of these, plot. The plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
 
      A standing station keeps its place; in **Cube** and **Small plot** it grows on its shorter side first.
    - **Full production chain**: every intermediate ware down to raw resources and energy.
@@ -195,7 +195,7 @@ In the game's Extension Options, the Station Architect page has five settings:
   - Works on the native Linux version of the game, 8.00 too
   - The panel shows the least a plan costs to build before anything is placed, and the sunlight it reckons with
 - Changed
-  - Extra-large habitats and storage (as the Argon Housing Spire) are planned too when they are filled well and not oversized
+  - Extra-large habitats and storage (as the Argon Housing Spire) are planned too when they are filled well and not oversized; **Fewer connectors** keeps them only when they save connection modules or plot
   - Of habitats or storage modules that hold the same, one that takes more than twice the space of the smallest is no longer taken: far smaller plots with some total conversions
   - The layout is chosen in the panel and the map dialog, no longer in the options
   - When a layout does not work out, the panel stays open, gives the reason and names the other layouts to try

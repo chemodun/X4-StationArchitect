@@ -2160,6 +2160,11 @@ function sab.StartRun(items, connector, turns, gridRoute, opts)
   run.gridRoute = gridRoute
   run.layout = gridRoute and sab.Layout(run.fromEmpty) or nil
   wantConns(items, gridRoute)
+  if run.layout == "few" and opts and opts.plain then
+    local plain, _, last = billItems(opts.plain)
+    run.plain = { items = plain, turns = last > 0 and last or nil }
+    wantConns(plain, true)
+  end
   run.probed = getElapsedTime()
   finishLayout(run)
   sab.run = run
@@ -2321,7 +2326,7 @@ function sab.StopRun(reason, failed)
   end
   plot.flush()
   sab.lastRun = { placed = run.placed, failed = run.failed, error = failed or nil, skipped = (run.skipped or 0) > 0 and run.skipped or nil,
-    stopped = reason ~= nil and reason ~= "finished" }
+    stopped = reason ~= nil and reason ~= "finished", plain = run.plainTaken }
   -- the panel folds to its title and this result until expanded
   sab.expanded, sab.panelDirty = false, true
   sab.planRefresh = nil
@@ -2973,6 +2978,7 @@ end
 local function placedText(last)
   local line = string.format(tostring(ReadText(PAGE, last.stopped and 182 or 179)), last.placed)
   if last.failed > 0 then line = line .. ", " .. string.format(tostring(ReadText(PAGE, 180)), last.failed) end
+  if last.plain then line = line .. ". " .. tostring(ReadText(PAGE, 235)) end
   if last.skipped then line = line .. ". " .. string.format(tostring(ReadText(PAGE, 169)), last.skipped) end
   return line .. nextSteps(last)
 end
