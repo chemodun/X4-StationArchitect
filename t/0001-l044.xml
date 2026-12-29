@@ -141,7 +141,7 @@
       <t id="90014">How a run arranges the modules. The panel remembers the choice; Fewer connectors is offered for new stations only</t>
       <t id="90015">Fewer connectors</t>
       <t id="90016">A square base, as close to a cube as modules and docks allow. Extra-large modules, where they fit, usually make it faster to build, but the plot larger. An upgrade grows on the shorter side</t>
-      <t id="90017">The smallest plot: a base up to 2.5 times as long as wide, no extra-large modules. Can take longer to build than Cube</t>
+      <t id="90017">The smallest plot: a base up to 2.5 times as long as wide, extra-large modules only where they take no more room. Can take longer to build than Cube</t>
       <t id="90019">Modules snap onto each other, with few connection modules or none. The calculation takes longer, a minute or more for a large station; harder to extend, and the plot is often larger</t>
 
       <!-- Section: Debug (90900) -->

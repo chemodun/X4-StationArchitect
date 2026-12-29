@@ -4807,7 +4807,7 @@ local function pack(run, again)
   -- docks out
   rankBases(run, P, grid.roomUnits)
   ranking = P.units or 0
-  -- a module (not a dock) without a place on a new station's base may find one on a base wider than all of those: narrow
+  -- a module (not a dock) without a place on the base of a new station or a detached grid may find one on a base wider than all of those: narrow
   local narrow = 0
   -- the best ranked base turn by turn; with nothing left out the base and order expected to save the most follow while that is worth
   -- their time, else the next that may leave fewer items out; on a station's free connections alone, where a detached grid is the
@@ -4836,7 +4836,8 @@ local function pack(run, again)
     for i, s in ipairs(cands[1] and left or NONE) do
       if failed > 0 then
         if spent() then
-          if narrow == 0 or units >= grid.wideMost then break end
+          local b = best()
+          if narrow == 0 or units >= grid.wideMost or #b.failed <= (b.dockFailed or 0) then break end
           if math.min(s[1][1], s[1][2]) > narrow then at = i break end
         else
           local may = s[3] or S and S.loose and s[1] == P.first
