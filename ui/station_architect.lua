@@ -1651,18 +1651,23 @@ local function reseed(run)
   return false
 end
 
--- The connector kit: the race with the most of the block's volume among habitats and production modules, unless
--- the run sets one; docks hang outside the block, a storage's race follows its capacity, anything else is no part
--- of the block's bulk.
-local function pickKit(run)
+-- The race with the most of the block's volume among habitats and production modules, and every race's volume; docks hang
+-- outside the block, a storage's race follows its capacity, anything else is no part of the block's bulk.
+function sab.LeadRace(items)
   local lead, volumes = nil, {}
-  for _, it in ipairs(run.items) do
+  for _, it in ipairs(items) do
     local race = (it.group == "habitation" or it.group == "production") and raceOf(it.macro)
     if race then
       volumes[race] = (volumes[race] or 0) + (it.volume or 0)
       if not lead or volumes[race] > volumes[lead] then lead = race end
     end
   end
+  return lead, volumes
+end
+
+-- The connector kit: the race the run sets, else the leading one.
+local function pickKit(run)
+  local lead, volumes = sab.LeadRace(run.items)
   if not run.dry then
     for race, v in pairs(volumes) do sab.Trace("kit vote: %s %.2f km3", race, 8 * v / 1e9) end
   end

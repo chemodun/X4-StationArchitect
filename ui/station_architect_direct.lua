@@ -1392,7 +1392,7 @@ end
 
 -- The packer's case of the run's bill and the modules' volume in km3; nil when a module can not take part.
 local function caseOf(run, items)
-  local case, volume = { items = {}, modules = connectors(run.kitRace) }, 0
+  local case, volume = { items = {}, modules = connectors(run.moduleRace or sab.LeadRace(items)) }, 0
   for _, it in ipairs(items) do
     if not it.isConnector then
       local d = case.modules[it.macro] or moduleData(it.macro)

@@ -2297,9 +2297,9 @@ function planner.Print(plan)
   return table.concat(lines, "\n")
 end
 
--- The turns without the plan's extra-large modules, for the layout few connectors to compare; nil when the player unticked a module.
+-- The turns without the plan's extra-large modules, for the layout few connectors to compare; nil when the player unticked one of its modules.
 local function plainBill(target, plan)
-  if sab.Layout(plan.newStation) ~= "few" or next(target.exclude or {}) then return nil end
+  if sab.Layout(plan.newStation) ~= "few" or next(plan.excluded or {}) then return nil end
   local cat, huge = planner.Catalogue(plan.set), false
   for macro, n in pairs(plan.counts) do huge = huge or n > 0 and cat.byMacro[macro] ~= nil and cat.byMacro[macro].huge end
   if not huge then return nil end
