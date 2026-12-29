@@ -215,6 +215,7 @@ In the game's Extension Options, the Station Architect page has five settings:
   - The list of planned modules was missing on small screens
   - With several targets the panel could reach past the bottom of the screen, its buttons with it
   - Ship bays for S and M ships whose body reaches back over their own connector were left out of a Cube (SW Interworlds)
+  - A module too large for the chosen base (the energy asteroids of a mining mod) made the plot of a new station several times larger: a wider base is tried first
 
 ### [2.00] - 2026-12-28
 

@@ -73,6 +73,8 @@ grid.baseCube = { cube = 0.3, box = 0.1 }
 -- nothing out another one only when it is expected to save packPrice of the best one's worth per million work units (0: whenever it may
 -- save any, math.huge: one pack), the others while every layout leaves an item out, within baseMost work units
 grid.baseRooms, grid.baseTries, grid.largestFirst, grid.packPrice, grid.baseMost = 6, 2, true, 0.3, 3e6
+-- the work units until which wider bases are tried for a module that found no place
+grid.wideMost = 9e6
 -- the work units of the ranking past its first base, in the pack and (roomMost) in the room check while docks are left out;
 -- the share of the base the docks' cells may fill (over 1: rows reach past it); the power a share of docks left out weighs by
 grid.roomUnits, grid.roomMost, grid.rowFill, grid.dockWeight = 3e5, 9e5, 1.25, 4
@@ -4805,6 +4807,8 @@ local function pack(run, again)
   -- docks out
   rankBases(run, P, grid.roomUnits)
   ranking = P.units or 0
+  -- a module (not a dock) without a place on a new station's base may find one on a base wider than all of those: narrow
+  local narrow = 0
   -- the best ranked base turn by turn; with nothing left out the base and order expected to save the most follow while that is worth
   -- their time, else the next that may leave fewer items out; on a station's free connections alone, where a detached grid is the
   -- way out, only P.first past them
@@ -4820,6 +4824,7 @@ local function pack(run, again)
     local g = packOne(s[1], true, s[2])
     if not g.over then cost = math.max(cost, units - before) end
     if g.high then high = math.min(high, g.high) end
+    if not S and not g.over and #g.failed > (g.dockFailed or 0) then narrow = math.max(narrow, math.min(s[1][1], s[1][2])) end
     local failed, most = cands[1] and cands[1].left or 0, grid.packPrice * cost / 1e6
     -- every layout stopped at the limit: the widest base is the last to try
     if not cands[1] then
@@ -4830,9 +4835,14 @@ local function pack(run, again)
     end
     for i, s in ipairs(cands[1] and left or NONE) do
       if failed > 0 then
-        if spent() then break end
-        local may = s[3] or S and S.loose and s[1] == P.first
-        if may or not (S and S.loose) and roomOf(run, P, s[1]).left < failed then at = i break end
+        if spent() then
+          if narrow == 0 or units >= grid.wideMost then break end
+          if math.min(s[1][1], s[1][2]) > narrow then at = i break end
+        else
+          local may = s[3] or S and S.loose and s[1] == P.first
+          if may or not (S and S.loose) and roomOf(run, P, s[1]).left < failed then at = i break end
+          if narrow > 0 and math.min(s[1][1], s[1][2]) > narrow then at = i break end
+        end
       elseif s[3] and gainOf(s[1], blockOnly(P, s[1])) > most then
         -- a base without a place for a dock or a build module does not beat one that leaves nothing out
         local room = roomOf(run, P, s[1])
