@@ -44,7 +44,7 @@
       </actions>
     </library>
 
-    <cue name="Init" version="4">
+    <cue name="Init" version="5">
       <actions>
         <include_actions ref="Ensure_Config" />
       </actions>
@@ -64,7 +64,7 @@
           </actions>
         </cue>
 
-        <cue name="Options_Menu" instantiate="true" version="4">
+        <cue name="Options_Menu" instantiate="true" version="5">
           <conditions>
             <event_cue_signalled />
           </conditions>
