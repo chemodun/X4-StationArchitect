@@ -72,7 +72,7 @@ local planner = {
   basePierDocks = 3,          -- a station without docks gets at least this, as vanilla's smallest prefabs
   baseDockAreas = 1,
   bigPier = 3,               -- piers with more docks: one per station at most, at the bottom
-  smallDocks = 6,            -- a station of up to this many pier docks takes short piers (not in the Long shape)
+  smallDocks = 6,            -- a station of up to this many pier docks takes short piers
   growDocks = 12,            -- one standing on short piers keeps to them up to this many
   smallBays = 1,             -- with more XL build modules than this the base is wide enough for long ones
   wideLane = 3000,           -- an XL build module by its approach lanes: at least this wide, metres
@@ -1134,10 +1134,8 @@ local function planDocks(plan, target, cat, lack, warn)
   plan.areaDocksM = math.max(1, area and area.docksM or 1)
   -- whole piers of one size, the largest up to bigPier docks, so an upgrade adds more of the same; a small station takes
   -- short ones, a long pier alone would set the side of its plot
-  local compact = sab.grid.Shape() ~= "long"
   local function isPier(e) return e.group == "pier" end
-  local function short(e) return isPier(e) and planner.IsShort(e.macro, e.approaches) end
-  local function isShort(e) return compact and short(e) end
+  local function isShort(e) return isPier(e) and planner.IsShort(e.macro, e.approaches) end
   local function pick(list, fits)
     local some, best = {}, nil
     for _, e in ipairs(list) do
@@ -1177,7 +1175,7 @@ local function planDocks(plan, target, cat, lack, warn)
     local start = math.min(room or top, have + (fair or add))
     local count, set = start, (target.docks or {})[kind]
     local other = set and set.macro ~= e.macro and cat.byMacro[set.macro]
-    local from = other and short(other) ~= short(e) and set.macro or nil
+    local from = other and isShort(other) ~= isShort(e) and set.macro or nil
     if set and (from or set.macro == e.macro) then
       local was = mine[set.macro] or 0
       count = from and top or set.count

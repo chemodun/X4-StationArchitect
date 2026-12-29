@@ -29,21 +29,12 @@ grid.budget = CHECKS_PER_FRAME
 -- new crosses a module may need to reach the tree
 local MAX_PATH = 4
 -- a place within the block's height is looked for at one new cross first, then two, up to MAX_PATH: a longer path
--- only where the short one would raise the block. When the best short layout leaves an item out, takes more connectors
--- than it has items or ends over a floor above the estimated height, its shape is packed plain too, the better one
--- kept (eval switch: false = plain only)
-grid.shortPaths = true
--- a short pack whose top passes the estimated height by more floors than this stops, and the later shapes pack plain only
-grid.shortRise = 3
--- a new station on a root pier gets a footprint whose long side lays its longest module flat beside the root
--- column, while that side stays within this share of the plot limit (eval switch: nil turns it off)
-grid.flatShare = 0.5
+-- only where the short one would raise the block. When the best short layout leaves an item out, its base is packed
+-- plain too, the better one kept
 -- the room check chains each dock to the block as the pack does; the pack starts on the room check's footprint
 -- (eval switches)
 grid.roomChains = true
 grid.roomShapeFirst = true
--- footprint estimate: grid cells per module cell
-local FILL = 1.6
 -- a box may reach this share of a cell past its face
 local EPS = 0.05
 -- a box reaching deeper than this into a cell leans into it; two boxes meet past twice this (sab.BoxesClear's margin)
@@ -58,23 +49,10 @@ local W_TOP, W_COST, W_CONTACT, W_CENTRE = 1000, 1000, 6, 1
 -- the level (the floor a module's box bottom lies in) first: above every other term, so a level fills before any
 -- pose a level higher is taken
 local W_LEVEL = 1e6
--- eval override for layout experiments on "long": a list of new-cross costs, each packed
----@type number[]?
-grid.costs = nil
--- footprint variants packed: steps to the estimated side, x-to-z side ratios at the same area, in this order;
--- the first shape with nothing failed is built, else the one with the fewest failed, then the fewest connectors.
--- Deep first: piers lie along z under the block, a block long in z keeps them inside the plan box
----@type number[]
-grid.footprintSteps = { 0 }
----@type number[]
-grid.footprintRatios = { 1 / 2, 2, 1 }
--- side multipliers of each shape
----@type number[]
-grid.footprintScales = { 1 }
 -- the root crosses stand above the deepest hanging pose, so the bottom row carries modules below itself too
 grid.sandwich = true
--- the block's base: "cube" = square, "box" = up to grid.baseRatio times as long as wide, both the least plot first;
--- "long" = the footprints of grid.footprintRatios. grid.shape: eval override of the player's option
+-- the block's base: "cube" = square, "box" = up to grid.baseRatio times as long as wide, both the least plot first.
+-- grid.shape: eval override of the player's option
 ---@type string?
 grid.shape = nil
 -- "few" (sab.direct) has no base of its own: what the plan asks of the shape is the cube's
@@ -101,11 +79,9 @@ grid.roomUnits, grid.roomMost, grid.rowFill, grid.dockWeight = 3e5, 9e5, 1.25, 4
 grid.aim, grid.aimCrosses, grid.floorSpread, grid.aimApart = 0.62, 1.3, 14, 2
 -- the pack takes the room check's places of the same docks on the same bases over
 grid.keepRooms = true
--- whether a pier may stand on end at a side face, as with "long"
-grid.pierUpright = false
 -- the km3 of plot a connector saved is worth
 grid.connectorKm3 = 1
--- the root cross no higher than this share of the estimated floors (nil: over the deepest hanging pose, as "long")
+-- the root cross no higher than this share of the estimated floors (nil: over the deepest hanging pose)
 grid.rootShare = 0.4
 -- the lid: modules keep under the floors a perfect pack would need, a floor more each time one finds no place there
 grid.lid = true
@@ -126,13 +102,10 @@ grid.rowLean = true
 -- docks without an entry to the row open one: a path of crosses down to floor 0
 grid.openRow = true
 
--- Score weights from eval, for layout experiments: { top, cost, contact, centre }, nil keeps a weight; a cost
--- packs that cost only, costs = { ... } sets the list.
+-- Score weights from eval, for layout experiments: { top, cost, contact, centre }, nil keeps a weight.
 function grid.SetWeights(w)
-  W_TOP, W_CONTACT, W_CENTRE = w.top or W_TOP, w.contact or W_CONTACT, w.centre or W_CENTRE
-  if w.cost then grid.costs = { w.cost } end
-  if w.costs then grid.costs = w.costs end
-  return { top = W_TOP, costs = grid.costs, contact = W_CONTACT, centre = W_CENTRE }
+  W_TOP, W_COST, W_CONTACT, W_CENTRE = w.top or W_TOP, w.cost or W_COST, w.contact or W_CONTACT, w.centre or W_CENTRE
+  return { top = W_TOP, cost = W_COST, contact = W_CONTACT, centre = W_CENTRE }
 end
 
 local function dirIndex(v)
@@ -2355,7 +2328,6 @@ local function dockPlace(g, it, own)
   end
   local E = g.roomOnly and NONE or entries(g, it.seq or math.huge)
   local pier = IsMacroClass(macro, "pier")
-  local flat = pier and not grid.pierUpright and grid.Shape() ~= "long"
   -- the macro's poses on face fi in turn, the first spot with one not refused for good: kept while the face's bound stays
   local function rank(fi, rk)
     local fixed, ax, K = D.poseOf[fi] and D.poseOf[fi][macro], axisOf(fi), D.ranks[rk]
@@ -2364,7 +2336,7 @@ local function dockPlace(g, it, own)
     for _, pose in ipairs(list) do
       if pose.di == fi then
         local out, b = dockShape(macro, pose, fi), pose.body
-        if not (flat and fi ~= 4 and b.max[2] - b.min[2] > math.max(b.max[1] - b.min[1], b.max[3] - b.min[3])) then
+        if not (pier and fi ~= 4 and b.max[2] - b.min[2] > math.max(b.max[1] - b.min[1], b.max[3] - b.min[3])) then
           ranked[#ranked + 1] = { pose = pose, out = out, thick = b.max[ax] - b.min[ax], i = #ranked }
         end
       end
@@ -3916,7 +3888,7 @@ end
 -- dockRoom's result, docks past its counts left out; lid: the floors modules keep to while they can; beaten: stops one that cannot win;
 -- close: what a finished one goes through.
 ---@async
-local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pierItem, short, cap, room, lid, beaten, close)
+local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pierItem, short, room, lid, beaten, close)
   local g = frame(kit, sx, sz, tallest, seed, R, rootY, pierItem, short)
   local seenTop, seenFailed = g.top, 0
   g.lid = lid and math.max(lid, g.top + 1) or math.huge
@@ -4049,13 +4021,6 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
         return g
       end
     end
-    -- a short pack this far over the estimate loses to the plain one: stop it here
-    if cap and g.top > cap then
-      g.over = true
-      sab.Debug("grid: footprint %d x %d, short paths: top %d passes the cap %d at item %d of %d, %d frames, %.1f s",
-        g.sx, g.sz, g.top, cap, math.min(slot, #base), #base, g.frames, getElapsedTime() - g.started)
-      return g
-    end
   end
   if close and #g.failed == 0 then close(g) end
   local crosses = 0
@@ -4075,13 +4040,11 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
   end
   for _, M in ipairs(g.modules) do modCells = modCells + (M.pose.count or 0) / (R * R * R) end
   g.used = { (hi[1] - lo[1] + 1) / R, (hi[2] - lo[2] + 1) / R, (hi[3] - lo[3] + 1) / R }
-  g.box = g.used[1] * g.used[2] * g.used[3]
-  g.cost = W_COST
   local D = g.dock
   g.dockFailed, g.dockTotal = D.failed, D.total
   sab.Debug("grid: footprint %d x %d, cost %g: %d placed, %d failed, connectors %d (%d crosses, %d saved by struts, %d places on a short path), used %.1f x %.1f x %.1f km, module cells %.0f%%, %d placements refused for closing the way up, %d on a later item's tree, %d poses at an approach zone, %d of %d docks on the row, %d row crosses, %d frames, %.1f s",
     g.sx, g.sz, W_COST, #g.modules + #g.docks, #g.failed, g.connectors, crosses, g.saved, g.shortHits, g.used[1] * g.u[1] / 1000, g.used[2] * g.u[2] / 1000, g.used[3] * g.u[3] / 1000,
-    100 * modCells / g.box, g.banned, g.relaxed or 0, g.laneRefused, D.total - D.failed, D.total, D.newCrosses, g.frames, getElapsedTime() - g.started)
+    100 * modCells / (g.used[1] * g.used[2] * g.used[3]), g.banned, g.relaxed or 0, g.laneRefused, D.total - D.failed, D.total, D.newCrosses, g.frames, getElapsedTime() - g.started)
   local units, names = {}, {}
   for t, u in pairs(g.workBy) do g.workTotal[t] = (g.workTotal[t] or 0) + u end
   for t, u in pairs(g.workTotal) do names[#names + 1] = t units[t] = u end
@@ -4097,22 +4060,16 @@ local function layout(kit, base, sx, sz, tallest, progress, seed, R, rootY, pier
   return g
 end
 
--- A layout's worth to the search of cube and box: what its plot counts for, a connector as grid.connectorKm3 km3 of it.
+-- A layout's worth to the search: what its plot counts for, a connector as grid.connectorKm3 km3 of it.
 local function worth(g) return g.plotCount + g.connectors * grid.connectorKm3 end
 
--- Fewest failed modules, then cube and box by their worth; "long" by the lower of two layouts over a floor apart, then fewest
--- connectors, then the smallest box.
+-- Fewest failed modules, then the lowest worth, then the smallest box.
 local function better(a, b)
   if not b then return true end
   if a.left ~= b.left then return a.left < b.left end
-  if a.plotCount and b.plotCount then
-    local wa, wb = worth(a), worth(b)
-    if wa ~= wb then return wa < wb end
-    return a.boxKm3 < b.boxKm3
-  end
-  if math.abs(a.top - b.top) > 1 then return a.top < b.top end
-  if a.connectors ~= b.connectors then return a.connectors < b.connectors end
-  return a.box < b.box
+  local wa, wb = worth(a), worth(b)
+  if wa ~= wb then return wa < wb end
+  return a.boxKm3 < b.boxKm3
 end
 
 local AXIS_NAMES = { "x", "y", "z" }
@@ -4364,12 +4321,12 @@ local function bases(run, u, claimed, minSide, S, deepest, modules)
 end
 
 -- The pack's inputs from the run's items, kit and seed: the base list (each item's poses and volume, docks by body
--- volume), the estimated side, the footprint shapes, the floors, the root floor.
+-- volume), the ranked bases, the root floor.
 ---@async
 local function prepare(run)
   local kit = run.kit
   local probe = { u = kit.cell, a = kit.arms, R = run.subdivide or grid.subdivide, workBy = {}, workTotal = {} }
-  local base, cells, spanXZ, tallest, below, longest, byMacro, turnEnd = {}, 0, 1, 1, 0, 0, {}, {}
+  local base, cells, spanXZ, tallest, below, byMacro, turnEnd = {}, 0, 1, 1, 0, {}, {}
   -- the box of all that stands (plotKm)
   run.standing = nil
   for _, b in pairs(run.boxes or NONE) do run.standing = run.standing and union(run.standing, b) or b end
@@ -4387,7 +4344,6 @@ local function prepare(run)
           if s < minSpan then minSpan = s end
           if p.span[2] > tallest then tallest = p.span[2] end
           if -p.lo[2] > below then below = -p.lo[2] end
-          longest = math.max(longest, p.span[1], p.span[2], p.span[3])
         end
         m = { poses = ps, volume = minCells, span = minSpan }
         byMacro[it.macro] = m
@@ -4407,7 +4363,6 @@ local function prepare(run)
   end
   local S = run.seed
   if S then S.faces = run.standing and sab.PlotFaces(sab.InPlot(run.standing)) or { pos = { 0, 0, 0 }, neg = { 0, 0, 0 } } end
-  local s, minSide = math.ceil((cells * FILL + (S and S.cells or 0)) ^ (1 / 3)), spanXZ + 2
   -- the root pier first (a larger dock would cover its spot), then turn by turn, largest first: the early turns'
   -- small modules find the low lattice still theirs
   local pierItem = run.rootPier
@@ -4423,44 +4378,16 @@ local function prepare(run)
   end
   sorted(base)
   local deepest = grid.sandwich and math.ceil(below / probe.R) or 0
-  if grid.Shape() ~= "long" then
-    -- the whole bill largest first: big modules of the late turns find the low floors, the bill index still orders the tree
-    local mixed = { mixed = true }
-    local modules = 0
-    for i, b in ipairs(base) do
-      mixed[i] = b
-      modules = modules + (b.dock and 0 or 1)
-    end
-    base.largest = sorted(mixed, true)
-    local shapes = bases(run, probe.u, cells + (S and S.cells or 0), minSide, S, deepest, modules)
-    return { kit = kit, probe = probe, base = base, cells = cells, s = shapes[1][1], shapes = shapes, tallest = tallest, below = below, S = S, height = shapes[1].floors, rootY = deepest,
-      compact = true }
+  -- the whole bill largest first: big modules of the late turns find the low floors, the bill index still orders the tree
+  local mixed = { mixed = true }
+  local modules = 0
+  for i, b in ipairs(base) do
+    mixed[i] = b
+    modules = modules + (b.dock and 0 or 1)
   end
-  -- footprints: the estimated side changed by each step, then stretched to each long-to-short ratio at the same area
-  local shapes, seen = {}, {}
-  for _, scale in ipairs(grid.footprintScales) do
-    for _, step in ipairs(grid.footprintSteps) do
-      for _, ratio in ipairs(grid.footprintRatios) do
-        local side = (s + step) * scale
-        local sx = math.max(minSide, math.floor(side * math.sqrt(ratio) + 0.5), S and S.size[1] or 0)
-        local sz = math.max(minSide, math.floor(side / math.sqrt(ratio) + 0.5), S and S.size[3] or 0)
-        -- the root column splits the long side: each half takes the longest module flat, the short side keeps the area
-        local long = 2 * longest + 1
-        if grid.flatShare and not S and run.rootPier and math.max(sx, sz) < long
-            and long * probe.u[sx > sz and 1 or 3] <= grid.flatShare * sab.plotLimit[sx > sz and 1 or 3] * 1000 then
-          local short = math.max(minSide, math.floor(side * side / long + 0.5))
-          if sx > sz then sx, sz = long, short else sx, sz = short, long end
-        end
-        if not seen[sx .. "x" .. sz] then
-          seen[sx .. "x" .. sz] = true
-          shapes[#shapes + 1] = { sx, sz }
-        end
-      end
-    end
-  end
-  -- the floors the estimate gives the block; a seed's own are there already
-  return { kit = kit, probe = probe, base = base, cells = cells, s = s, shapes = shapes, tallest = tallest, below = below, S = S,
-    height = math.max(s, S and S.size[2] or 0), rootY = deepest }
+  base.largest = sorted(mixed, true)
+  local shapes = bases(run, probe.u, cells + (S and S.cells or 0), spanXZ + 2, S, deepest, modules)
+  return { kit = kit, probe = probe, base = base, cells = cells, shapes = shapes, tallest = tallest, below = below, S = S, rootY = deepest }
 end
 
 local roomOf
@@ -4470,7 +4397,7 @@ do
     local u, a, S, t = P.probe.u, P.probe.a, P.S, {}
     local function add(...) t[#t + 1] = string.format(...) end
     local function box(b) add("%.1f %.1f %.1f %.1f %.1f %.1f", b.min[1], b.min[2], b.min[3], b.max[1], b.max[2], b.max[3]) end
-    add("%s %s %s %s %s", table.concat(sab.plotLimit, " "), tostring(grid.pierUpright), tostring(grid.roomChains), tostring(grid.openRow), tostring(grid.seedRow))
+    add("%s %s %s %s", table.concat(sab.plotLimit, " "), tostring(grid.roomChains), tostring(grid.openRow), tostring(grid.seedRow))
     add("%s %s %.1f %.1f %.1f %.1f %.1f %.1f %d %d %s", grid.Shape(), P.kit.cross.macro, u[1], u[2], u[3], a[1], a[2], a[3], P.probe.R, P.tallest, run.rootPier and run.rootPier.macro or "")
     for _, b in ipairs(P.base) do if b.dock then t[#t + 1] = b.item.macro .. (b.item == run.rootPier and "!" or "") end end
     for _, list in ipairs(S and { S.crosses, S.row } or NONE) do
@@ -4709,12 +4636,12 @@ local function rankBases(run, P, most)
   sab.Debug("grid: bases ranked with their docks (%.2f M units): %s", units / 1e6, table.concat(t, ", "))
 end
 
--- The docks the best ranked base takes, for "long" the shape that takes the most: { fit = { [macro] = n }, want = { [macro] = n },
+-- The docks the best ranked base takes: { fit = { [macro] = n }, want = { [macro] = n },
 -- shape = "WxD" }. run.roomProgress, when set, follows it: { shape, shapes, dock, docks }.
 ---@async
 function grid.Room(run)
   local P = prepare(run)
-  local want, total, best = {}, 0, nil
+  local want, total = {}, 0
   for _, b in ipairs(P.base) do
     if b.dock then
       want[b.item.macro] = (want[b.item.macro] or 0) + 1
@@ -4723,50 +4650,38 @@ function grid.Room(run)
   end
   local progress = run.roomProgress
   if progress then progress.shapes, progress.docks = #P.shapes, total end
-  if P.compact then
-    rankBases(run, P, grid.roomMost)
-    local e = P.shapes[1]
-    best = { fit = roomOf(run, P, e).fit, shape = e[1] .. "x" .. e[2] }
-  end
-  for i, shape in ipairs(best and NONE or P.shapes) do
-    if progress then progress.shape, progress.dock = i, 0 end
-    local room = dockRoom(P.kit, P.base, shape[1], shape[2], P.tallest, P.S, P.probe.R, P.rootY, run.rootPier, progress)
-    local n = 0
-    for _, c in pairs(room.fit) do n = n + c end
-    if not best or n > best.n then best = { n = n, fit = room.fit, shape = shape[1] .. "x" .. shape[2] } end
-    if n >= total then break end
-  end
-  local fit = best and best.fit or {}
+  rankBases(run, P, grid.roomMost)
+  local e = P.shapes[1]
+  local fit = roomOf(run, P, e).fit
   for macro in pairs(want) do fit[macro] = fit[macro] or 0 end
-  return { fit = fit, want = want, shape = best and best.shape }
+  return { fit = fit, want = want, shape = e[1] .. "x" .. e[2] }
 end
 
--- Packs the best ranked bases of cube and box, else each footprint once per new-cross cost in grid.costs, and keeps the best
--- layout. again: a second lattice of a station's free connections, false when that leaves an item out too.
+-- Packs the best ranked bases and keeps the best layout. again: a second lattice of a station's free connections, false when that
+-- leaves an item out too.
 ---@async
 local function pack(run, again)
   local started = getElapsedTime()
   local P = prepare(run)
-  local kit, probe, base, cells, s, shapes, tallest, S, height, rootY = P.kit, P.probe, P.base, P.cells, P.s, P.shapes, P.tallest, P.S, P.height, P.rootY
+  local kit, probe, base, cells, shapes, tallest, S, rootY = P.kit, P.probe, P.base, P.cells, P.shapes, P.tallest, P.S, P.rootY
   run.packR = probe.R
   -- the room check's footprint first: a bill capped at its counts that fits there packs once
   local wx, wz = tostring(run.roomShape or ""):match("^(%d+)x(%d+)$")
   if wx and grid.roomShapeFirst then
-    local e = not P.compact and { tonumber(wx), tonumber(wz) } or nil
+    local e
     for i = #shapes, 1, -1 do
       if shapes[i][1] == tonumber(wx) and shapes[i][2] == tonumber(wz) then e = table.remove(shapes, i) end
     end
     if e then table.insert(shapes, 1, e) end
   end
-  local costs = grid.costs or { W_COST }
-  sab.Debug("grid: cell %.0f x %.0f x %.0f m in %d^3 occupancy cells, estimated footprint %d x %d cells, %d footprints, %d modules, %.0f module cells, poses %.1f s",
-    probe.u[1], probe.u[2], probe.u[3], probe.R, s, s, #shapes, #base, cells, getElapsedTime() - started)
+  sab.Debug("grid: cell %.0f x %.0f x %.0f m in %d^3 occupancy cells, %d bases, %d modules, %.0f module cells, poses %.1f s",
+    probe.u[1], probe.u[2], probe.u[3], probe.R, #shapes, #base, cells, getElapsedTime() - started)
   -- the layouts with the fewest failed modules
   local cands = {}
-  local frames, packs, slot, wCost = 0, 0, 0, W_COST
+  local frames, packs = 0, 0
   local centre = C.GetBuildPlotCenterOffset(sab.menu.container)
-  -- cube and box pack a few layouts, as long as they are worth it: those are the total the panel shows
-  local usual = P.compact and math.min(#shapes, grid.baseTries) * (grid.largestFirst and 2 or 1) or #shapes * #costs
+  -- a few layouts are packed, as long as they are worth it: those are the total the panel shows
+  local usual = math.min(#shapes, grid.baseTries) * (grid.largestFirst and 2 or 1)
   -- another lattice or a detached grid packs again: the bar stays where it was
   run.packProgress = { pack = 1, packs = usual, module = 0, modules = #base, share = run.packProgress and run.packProgress.share }
   local units = 0
@@ -4801,7 +4716,7 @@ local function pack(run, again)
   -- whether the layout under way is out of the running: an item left out where the best has none or another lattice or a detached grid
   -- would take over, or a plot that counts for more than the best's with its connectors
   local function beaten(g)
-    local km = P.compact and heightOf(g) or 0
+    local km = heightOf(g)
     if km > sab.plotLimit[2] then
       g.high = km
       return true
@@ -4824,8 +4739,7 @@ local function pack(run, again)
     room.own = own
     if S then S.before = shape.before end
     local g = layout(kit, list or base, sx, sz, tallest, run.packProgress, S, probe.R, shape.rootY or rootY, run.rootPier, short,
-      short and not P.compact and height + grid.shortRise or nil, room, lid, P.compact and beaten or nil,
-      P.compact and (grid.close or grid.tidy) and function(g) tighten(g, run) end or nil)
+      room, lid, beaten, (grid.close or grid.tidy) and function(g) tighten(g, run) end or nil)
     g.base = shape
     frames, packs = frames + g.frames, packs + 1
     for _, n in pairs(g.workTotal) do units = units + n end
@@ -4835,19 +4749,17 @@ local function pack(run, again)
       local H = g.top + 1
       g.origin = { centre.x - (g.sx - 1) * g.u[1] / 2, centre.y - (H - 1) * g.u[2] / 2, centre.z - (g.sz - 1) * g.u[3] / 2 }
     end
-    if P.compact then
-      local count, km, km3 = plotOf(g)
-      if run.detached and run.standing then
-        -- the lanes of both may hold it further off the station than plotKm takes it
-        local at, tests = beside(g, dockState(g, kit), run)
-        units, g.side = units + tests, at
-        km = at and at.km or km
-        count = at and plotCount(km[1], km[2], km[3]) or math.huge
-      end
-      g.plotCount, g.plotKm3, g.boxKm3 = count, km[1] * km[2] * km[3], km3
-      sab.Debug("grid: base %d x %d, %s: %d floors estimated, lid %s, %d rises, top floor %d, plot %d km3 + %d connectors", sx, sz, list == base.largest and "largest first" or "turn by turn", shape.floors or 0,
-        tostring(lid), g.lidRises, g.top, g.plotKm3, g.connectors)
+    local count, km, km3 = plotOf(g)
+    if run.detached and run.standing then
+      -- the lanes of both may hold it further off the station than plotKm takes it
+      local at, tests = beside(g, dockState(g, kit), run)
+      units, g.side = units + tests, at
+      km = at and at.km or km
+      count = at and plotCount(km[1], km[2], km[3]) or math.huge
     end
+    g.plotCount, g.plotKm3, g.boxKm3 = count, km[1] * km[2] * km[3], km3
+    sab.Debug("grid: base %d x %d, %s: %d floors estimated, lid %s, %d rises, top floor %d, plot %d km3 + %d connectors", sx, sz, list == base.largest and "largest first" or "turn by turn", shape.floors or 0,
+      tostring(lid), g.lidRises, g.top, g.plotKm3, g.connectors)
     -- past the plot limit the run places nothing
     g.left = #g.failed + (g.plotCount == math.huge and #base or 0)
     if not cands[1] or g.left < cands[1].left then
@@ -4870,9 +4782,7 @@ local function pack(run, again)
   end
   -- the packs' units with those of the room checks past the ranking
   local ranking = 0
-  local function spent() return P.compact and units + (P.units or 0) - ranking >= grid.baseMost end
-  -- the estimate is the same for every shape: once a short pack rises over the cap, the rest pack plain only
-  local shortPaths = grid.shortPaths
+  local function spent() return units + (P.units or 0) - ranking >= grid.baseMost end
   -- more modules than the largest plot takes at grid.mostFill: no layout is tried. high: the km the layouts stopped at the limit
   -- would need at least
   local limit = sab.plotLimit
@@ -4883,68 +4793,49 @@ local function pack(run, again)
     return true
   end
   high = math.huge
-  -- cube and box: the first bases in both orders, past them, as long as every layout leaves an item out, those that leave fewer
+  -- the first bases in both orders, past them, as long as every layout leaves an item out, those that leave fewer
   -- docks out
-  if P.compact then
-    rankBases(run, P, grid.roomUnits)
-    ranking = P.units or 0
-    -- the best ranked base turn by turn; with nothing left out the base and order expected to save the most follow while that is worth
-    -- their time, else the next that may leave fewer items out; on a station's free connections alone, where a detached grid is the
-    -- way out, only P.first past them
-    local left, cost, n, at = {}, 0, 0, 1
-    for i, e in ipairs(shapes) do
-      left[#left + 1] = { e, base, i <= grid.baseTries }
-      if i <= grid.baseTries and grid.largestFirst then left[#left + 1] = { e, base.largest, true } end
-    end
-    while at do
-      local s, before = table.remove(left, at), units
-      n, at = n + 1, nil
-      run.packProgress.pack, run.packProgress.packs = n, math.max(n, usual)
-      local g = packOne(s[1], true, s[2])
-      if not g.over then cost = math.max(cost, units - before) end
-      if g.high then high = math.min(high, g.high) end
-      local failed, most = cands[1] and cands[1].left or 0, grid.packPrice * cost / 1e6
-      -- every layout stopped at the limit: the widest base is the last to try
-      if not cands[1] then
-        local area = s[1][1] * s[1][2]
-        for i, s in ipairs(left) do
-          if s[1][1] * s[1][2] > area then at, area = i, s[1][1] * s[1][2] end
-        end
-      end
-      for i, s in ipairs(cands[1] and left or NONE) do
-        if failed > 0 then
-          if spent() then break end
-          local may = s[3] or S and S.loose and s[1] == P.first
-          if may or not (S and S.loose) and roomOf(run, P, s[1]).left < failed then at = i break end
-        elseif s[3] and gainOf(s[1], blockOnly(P, s[1])) > most then
-          -- a base without a place for a dock or a build module does not beat one that leaves nothing out
-          local room = roomOf(run, P, s[1])
-          local gain = room.left == 0 and gainOf(s[1], room) or 0
-          if gain > most then at, most = i, gain end
-        end
+  rankBases(run, P, grid.roomUnits)
+  ranking = P.units or 0
+  -- the best ranked base turn by turn; with nothing left out the base and order expected to save the most follow while that is worth
+  -- their time, else the next that may leave fewer items out; on a station's free connections alone, where a detached grid is the
+  -- way out, only P.first past them
+  local left, cost, n, at = {}, 0, 0, 1
+  for i, e in ipairs(shapes) do
+    left[#left + 1] = { e, base, i <= grid.baseTries }
+    if i <= grid.baseTries and grid.largestFirst then left[#left + 1] = { e, base.largest, true } end
+  end
+  while at do
+    local s, before = table.remove(left, at), units
+    n, at = n + 1, nil
+    run.packProgress.pack, run.packProgress.packs = n, math.max(n, usual)
+    local g = packOne(s[1], true, s[2])
+    if not g.over then cost = math.max(cost, units - before) end
+    if g.high then high = math.min(high, g.high) end
+    local failed, most = cands[1] and cands[1].left or 0, grid.packPrice * cost / 1e6
+    -- every layout stopped at the limit: the widest base is the last to try
+    if not cands[1] then
+      local area = s[1][1] * s[1][2]
+      for i, s in ipairs(left) do
+        if s[1][1] * s[1][2] > area then at, area = i, s[1][1] * s[1][2] end
       end
     end
-    shapes = {}
-  end
-  for _, shape in ipairs(shapes) do
-    for _, cost in ipairs(costs) do
-      W_COST = cost
-      slot = slot + 1
-      run.packProgress.pack = slot
-      if shortPaths and packOne(shape, true).over then shortPaths = false end
-      if not shortPaths then packOne(shape, false) end
+    for i, s in ipairs(cands[1] and left or NONE) do
+      if failed > 0 then
+        if spent() then break end
+        local may = s[3] or S and S.loose and s[1] == P.first
+        if may or not (S and S.loose) and roomOf(run, P, s[1]).left < failed then at = i break end
+      elseif s[3] and gainOf(s[1], blockOnly(P, s[1])) > most then
+        -- a base without a place for a dock or a build module does not beat one that leaves nothing out
+        local room = roomOf(run, P, s[1])
+        local gain = room.left == 0 and gainOf(s[1], room) or 0
+        if gain > most then at, most = i, gain end
+      end
     end
-    -- a shape with nothing failed ends the search: the later shapes save connectors at best, at a full pack each
-    if cands[1].left == 0 then break end
   end
-  -- the best short layout leaves an item out, takes more connectors than items or rises a floor over the estimate:
-  -- its shape plain too
+  -- the best short layout leaves an item out: its base plain too
   local b = best()
-  if b and b.short and (b.left > 0 and not spent() or not P.compact and (b.connectors > #base or b.top > height + 1)) then
-    W_COST = b.cost
-    packOne(b.base, false)
-  end
-  W_COST = wCost
+  if b and b.short and b.left > 0 and not spent() then packOne(b.base, false) end
   -- docks past the room check's counts stay out on any grid
   local lost = S and S.loose and (not cands[1] and #base or cands[1].left) or 0
   for _, macro in ipairs(S and not S.loose and cands[1] and cands[1].failed or NONE) do
@@ -4953,7 +4844,7 @@ local function pack(run, again)
   if lost > 0 and again then return false end
   if lost > 0 then
     run.roomShape = nil
-    if P.compact and S.loose and grid.Seed(run, true, S) and pack(run, true) then return true end
+    if S.loose and grid.Seed(run, true, S) and pack(run, true) then return true end
     sab.Debug("grid: %d modules find no place on the station's free connections, a detached grid instead", lost)
     run.seed = nil
     sab.DetachedRoot(run)
@@ -4988,8 +4879,8 @@ local function pack(run, again)
     end
   end
   run.plotBox = box
-  sab.Debug("grid: kept footprint %d x %d, cost %g, %s: %d modules, %d failed, %d connectors, %.1f x %.1f x %.1f km, %d frames for %d packs",
-    g.sx, g.sz, g.cost, g.short and "short paths first" or "plain paths", #g.modules + #g.docks, #g.failed, g.connectors, g.used[1] * g.u[1] / 1000, g.used[2] * g.u[2] / 1000, g.used[3] * g.u[3] / 1000, frames, packs)
+  sab.Debug("grid: kept footprint %d x %d, %s: %d modules, %d failed, %d connectors, %.1f x %.1f x %.1f km, %d frames for %d packs",
+    g.sx, g.sz, g.short and "short paths first" or "plain paths", #g.modules + #g.docks, #g.failed, g.connectors, g.used[1] * g.u[1] / 1000, g.used[2] * g.u[2] / 1000, g.used[3] * g.u[3] / 1000, frames, packs)
   run.grid = g
   grid.last = g
   run.items = emit(g, run, D)
