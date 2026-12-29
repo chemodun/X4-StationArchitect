@@ -3019,13 +3019,13 @@ local function noBays(form, choices) return form == "ships" and choices ~= nil a
 -- why Run is off on a form: nothing chosen yet, nothing above what the station has, or nothing left to place; nil when the bill has a module
 local function idleHint(form, plan, choices)
   if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or nil end
-  if noBays(form, choices) then return ReadText(PAGE, 232) end
-  if plan == nil then return nil end
-  local t = sab.target
-  if plan.adds then
-    if #sab.planner.Bill(plan) > 0 then return nil end
-    return next(plan.excluded or {}) and ReadText(PAGE, 233) or plan.noHabitat and ReadText(PAGE, 234) or nil
+  if plan and plan.adds and #sab.planner.Bill(plan) == 0 then
+    if next(plan.excluded or {}) then return ReadText(PAGE, 233) end
+    if plan.noHabitat then return ReadText(PAGE, 234) end
   end
+  if noBays(form, choices) then return ReadText(PAGE, 232) end
+  if plan == nil or plan.adds then return nil end
+  local t = sab.target
   if #t.goals == 0 and #t.bayOrder == 0 and #t.special == 0 then return ReadText(PAGE, form == "ships" and 186 or 185) end
   return ReadText(PAGE, 188)
 end

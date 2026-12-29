@@ -587,9 +587,9 @@ local function takeHuge(list, race, filter, cands, need, counts)
   if not body then return need end
   local most = body * (sab.Layout(true) == "box" and planner.hugeSmall or planner.hugeBody)
   local t = tier(cands[1], race)
-  for _, e in ipairs(candidates(list, race, function(h) return h.huge and tier(h, race) == t and (not filter or filter(h)) end)) do
+  for _, e in ipairs(denseFirst(candidates(list, race, function(h) return h.huge and tier(h, race) == t and (not filter or filter(h)) end))) do
     local own = bodyPerCapacity(e)
-    local n = own and own <= most and math.floor(need / e.capacity + 1 - planner.hugeLoad) or 0
+    local n = own and own <= most and math.floor(need / e.capacity + 1 - planner.hugeLoad + 1e-6) or 0
     if n > 0 then
       counts[e.macro] = (counts[e.macro] or 0) + n
       need = math.max(0, need - n * e.capacity)
