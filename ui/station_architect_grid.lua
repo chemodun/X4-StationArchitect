@@ -4856,7 +4856,14 @@ local function pack(run, again)
   if kept and P.squares and grid.squareToo > 0 then
     local Q = setmetatable({ shapes = P.squares() }, { __index = P })
     rankBases(run, Q, grid.roomUnits)
-    local e = Q.first
+    local e = Q.shapes[1]
+    -- packed already: its layouts count by km3 too, and the extra pack goes to the best base by the estimated floors
+    if e and packed[e[1] .. "x" .. e[2]] then
+      for _, c in ipairs(cands) do
+        if c.base[1] == e[1] and c.base[2] == e[2] and c.plotKm3 < kept.plotKm3 then kept = c end
+      end
+      cands, e = { kept }, Q.first
+    end
     if e and not packed[e[1] .. "x" .. e[2]] and e.mean <= grid.squareToo * kept.plotCount then
       n, smaller = n + 1, kept
       run.packProgress.pack, run.packProgress.packs = n, math.max(n, usual)
