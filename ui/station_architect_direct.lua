@@ -1362,6 +1362,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       end
     end
     if N == 0 then return nil end
+    local same = N == #old
     for i = N, 1, -1 do -- connectors that carry nothing
       local n = node[i]
       while n and n.par and n.pose.m.conn and n.kids == 0 do
@@ -1374,6 +1375,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     local d = {}
     for k = 1, 3 do
       d[k] = ceil((bb[k + 3] - bb[k] + 20.1) / 1000 - 0.0001)
+      if d[k] > most then return nil end
     end
     while true do -- the room the budget leaves, on the shortest side
       local k = d[1] <= d[2] and d[1] <= d[3] and 1 or d[2] <= d[3] and 2 or 3
@@ -1387,10 +1389,11 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       it.w = it.w0
       if not taken[it] then pool[#pool + 1] = it end
     end
+    same = same and #pool == 0
     recreate(false)
     E, esoft = energy(), soft()
     if #pool == 0 then save(conns + soft()) end
-    run(-1, P.warmShare)
+    if not same then run(-1, P.warmShare) end
     return best and best.l
   end
   if P.warm then return warmStart(P.warm), W, asked end
@@ -1444,6 +1447,7 @@ end
 direct.unitsPerModule, direct.unitsLeast, direct.unitsMost = 5e5, 2e7, 5e7
 -- a finished layout is the start of the next one when at most this share of the modules differs
 direct.warmDiffer = 0.1
+direct.last = {} -- one for the plan, one for the same without extra-large modules
 -- the plot asked for, as times the modules' own volume; a layout over plotAccept times that is the player's question
 direct.plotFill, direct.plotAccept = 4.2, 1.35
 
@@ -1666,8 +1670,9 @@ local function pack(run, items, beat)
     )
   end
   local nodes, units, asked, warm
-  if direct.last and similar(direct.last, case.items) then
-    nodes, units, asked = search(direct.last)
+  local before = direct.last[progress.pack]
+  if before and similar(before, case.items) then
+    nodes, units, asked = search(before)
     if nodes and select(2, plotOf(nodes)) > max(budget, asked) * direct.plotAccept then nodes = nil end
     warm = nodes ~= nil
     if not warm then sab.Debug("few connectors: nothing from the last layout, the full search") end
@@ -1676,7 +1681,7 @@ local function pack(run, items, beat)
     nodes, units, asked = search(nil)
   end
   if not nodes then return nil end
-  direct.last = remember(nodes)
+  direct.last[progress.pack] = remember(nodes)
   local km, km3 = plotOf(nodes)
   local crosses = crossesOf(nodes)
   sab.Debug(
