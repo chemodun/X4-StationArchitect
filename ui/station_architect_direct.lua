@@ -905,8 +905,10 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     end
     best = { cost = c, l = l }
     if #items == 1 then goal.done = true end
-    if stand and conns == 0 and not goal.done then -- no connector and no larger than what stands: nothing to gain
-      goal.done = true
+    if stand and not goal.done then
+      -- fits: no connector and the plot stays; no larger than what stands either: nothing to gain
+      goal.fits = conns == 0 and grown(1, huge, -huge) + grown(2, huge, -huge) + grown(3, huge, -huge) == 0
+      goal.done = goal.fits
       for k = 1, 3 do
         if ceil((bb[k + 3] - bb[k] + 20.1) / 1000 - 0.0001) > stand.km[k] then goal.done = false end
       end
@@ -1485,7 +1487,8 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   local runs = {}
   local b0 = W / TOTAL
   for s = 1, P.starts do
-    if goal.done or stand and W > TOTAL then break end
+    if goal.fits and W > TOTAL / 4 then goal.done = true end -- only a smaller box is left to win
+    if goal.done or stand and s > 1 and W > TOTAL then break end
     local f = W / TOTAL
     fresh(s)
     run(f, b0 + s * P.share)
