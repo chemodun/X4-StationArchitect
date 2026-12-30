@@ -1705,7 +1705,7 @@ end
 -- all that decides a comparison: modules with their turns, the connectors at hand, the plot
 local function keyOf(run)
   local key, names = {}, {}
-  for _, items in ipairs({ run.items, run.plain.items }) do
+  for _, items in ipairs({ run.items, run.plain and run.plain.items }) do
     local case = caseOf(run, items)
     if not case then return nil end
     for _, it in ipairs(case.items) do
@@ -1724,27 +1724,110 @@ local function keyOf(run)
   return table.concat(key, " ") .. table.concat(l, " ") .. table.concat(sab.plotLimit, " ")
 end
 
--- The layout over frames; without one the run stops (run.noLayout), one that needs far more plot than asked for is a question (run.largePlot).
+-- The layout over frames, nil without one.
 -- A plan with extra-large modules is compared with the one without: they stay only for fewer connectors, or as many on a smaller plot.
 ---@async
-local function layout(run)
+local function compare(run)
   run.packProgress = { pack = 1, packs = run.plain and 2 or 1, module = 0, modules = #run.items }
   local best = pack(run, run.items)
-  local key = run.plain and keyOf(run)
-  if run.plain and not (best and best.same and key and key == direct.lost) then
-    run.packProgress.pack = 2
-    local plain = pack(run, run.plain.items, best and best.crosses)
-    if plain and (not best or plain.crosses < best.crosses or plain.crosses == best.crosses and plain.km3 <= best.km3) then
-      sab.Debug("few connectors: the extra-large modules save no connector, left out")
-      best, run.turns, run.plainTaken = plain, run.plain.turns, true
-      direct.lost = nil
+  if not run.plain then return best end
+  local key = keyOf(run)
+  if best and best.same and key and key == direct.lost then return best end
+  run.packProgress.pack = 2
+  local plain = pack(run, run.plain.items, best and best.crosses)
+  if plain and (not best or plain.crosses < best.crosses or plain.crosses == best.crosses and plain.km3 <= best.km3) then
+    sab.Debug("few connectors: the extra-large modules save no connector, left out")
+    plain.plain, direct.lost = true, nil
+    return plain
+  end
+  direct.lost = key -- the same plan again needs no second search
+  return best
+end
+
+-- The search ahead: it starts when the shown plan has stood for aheadWait seconds and takes aheadUnits a frame; the run of the same plan goes on with it.
+direct.aheadWait, direct.aheadUnits = 1, 12000
+-- bill, opts: what the run would get; nil drops it
+function direct.Ahead(bill, opts, spot)
+  if not bill then
+    direct.ahead = nil
+    return
+  end
+  local sig = { tostring(opts.moduleRace), tostring(spot) }
+  for _, l in ipairs({ bill, opts.plain }) do
+    for _, b in ipairs(l) do
+      sig[#sig + 1] = tostring(b.macro) .. "*" .. tostring(b.count) .. ":" .. tostring(b.turn)
+    end
+    sig[#sig + 1] = "|"
+  end
+  sig = table.concat(sig, " ")
+  if direct.ahead and direct.ahead.sig == sig then return end
+  direct.ahead = { sig = sig, bill = bill, opts = opts, spot = spot, since = getElapsedTime(), units = 0 }
+end
+
+function direct.AheadStep()
+  local a = direct.ahead
+  if not a or a.over or sab.run or sab.sliding or getElapsedTime() - a.since < direct.aheadWait then return end
+  if not a.co then
+    a.run = sab.FewRun(a.bill, a.opts, a.spot)
+    a.key = a.run and keyOf(a.run)
+    a.over = not a.key
+    if a.over then return end
+    a.co = coroutine.create(compare)
+  end
+  sab.grid.budget = direct.aheadUnits
+  local ok, result = coroutine.resume(a.co, a.run)
+  if not ok then
+    sab.Error("few connectors: the search ahead failed: %s", tostring(result))
+    direct.ahead = { sig = a.sig, over = true }
+  elseif coroutine.status(a.co) == "dead" then
+    a.over, a.result = true, result
+    sab.Debug("few connectors: the search ahead is over after %.1f s", getElapsedTime() - a.since)
+  end
+end
+
+-- What the search ahead has for this run, finished here; nil when it was for another plan
+---@async
+local function takeAhead(run)
+  local a = direct.ahead
+  direct.ahead = nil
+  if not (a and a.co and a.key == keyOf(run)) then return nil end
+  sab.Debug("few connectors: goes on with the search ahead, %s", a.over and "it is over" or "still running")
+  while not a.over do
+    local ok, result = coroutine.resume(a.co, a.run)
+    if not ok then
+      sab.Error("few connectors: the search ahead failed: %s", tostring(result))
+      return nil
+    end
+    run.packProgress = a.run.packProgress
+    if coroutine.status(a.co) == "dead" then
+      a.over, a.result = true, result
     else
-      direct.lost = key or nil -- the same plan again needs no second search
+      coroutine.yield()
     end
   end
+  local best, to = a.result, {}
+  if not best then return nil end
+  for _, l in ipairs({ { a.run.items, run.items }, run.plain and { a.run.plain.items, run.plain.items } }) do
+    for i, it in ipairs(l[1]) do
+      to[it] = l[2][i]
+    end
+  end
+  for _, n in ipairs(best.nodes) do
+    if n.item then n.item.item = to[n.item.item] end
+  end
+  return best
+end
+
+-- Without a layout the run stops (run.noLayout), one that needs far more plot than asked for is a question (run.largePlot).
+---@async
+local function layout(run)
+  local best = takeAhead(run) or compare(run)
   if not best then
     run.noLayout = true
     return
+  end
+  if best.plain then
+    run.turns, run.plainTaken = run.plain.turns, true
   end
   emit(run, best.nodes)
   if best.km3 > best.room * direct.plotAccept then run.largePlot = best.km end

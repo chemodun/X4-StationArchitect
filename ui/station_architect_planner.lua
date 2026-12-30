@@ -2353,4 +2353,7 @@ function planner.Run(target)
   return sab.StartBill(planner.Turns(plan), { grid = true, moduleRace = target.moduleRace, roomShape = target.roomShape, plain = plainBill(target, plan) }), plan
 end
 
+-- The bill of a run of this plan and the one without extra-large modules.
+function planner.Bills(target, plan) return planner.Turns(plan), plainBill(target, plan) end
+
 sab.planner = planner

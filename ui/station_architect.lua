@@ -2219,6 +2219,28 @@ local function dryRun(bill, moduleRace, spot)
   return run
 end
 
+-- The run sab.direct searches ahead for; nil when the bill has no turns.
+function sab.FewRun(bill, opts, spot)
+  if not macroDataOk() then return nil end
+  local items, _, last = billItems(bill, true)
+  if not items[1] or last == 0 then return nil end
+  local run = { items = items, moduleRace = opts.moduleRace, started = getElapsedTime() }
+  sab.plotLimit = plot.limits(spot)
+  wantConns(items, true)
+  if opts.plain then
+    local plain, _, turns = billItems(opts.plain, true)
+    run.plain = { items = plain, turns = turns > 0 and turns or nil }
+    wantConns(plain, true)
+  end
+  return run
+end
+
+local function searchAhead(spec, plan, spot)
+  if not plan.adds or sab.Layout(spot or #sab.ReadPlan() == 0) ~= "few" or not spot and #sab.ReadPlan() > 0 then return sab.direct.Ahead(nil) end
+  local bill, plain = sab.planner.Bills(spec, plan)
+  sab.direct.Ahead(bill, { moduleRace = spec.moduleRace, plain = plain }, spot)
+end
+
 -- A plan's room job, every dock kind at its whole need, so the player's counts and the cap leave it as it is; a new
 -- one when the plan, race or the editor's plan changed, none without a dock. An empty plan's room is any station's,
 -- so the map dialog's (spot) carries to the plot placed from it. True when sab.room's result is this plan's.
@@ -2269,6 +2291,7 @@ function sab.RoomUpdate(ctx, spec, plan, spot)
   local menu = sab.menu
   if sab.run or sab.pendingTarget then return true end
   if not (plan and (spot or menu and menu.shown and menu.holomap ~= 0)) then return false end
+  searchAhead(spec, plan, spot)
   return roomJob(ctx.station, spec, plan, spot)
 end
 
@@ -4168,6 +4191,7 @@ local function hookMapMenu()
         sab.RoomOver()
       end
     end
+    if menu.shown and (sab.dialog or pending and not pending.station) then sab.direct.AheadStep() end
     if sab.dialogDirty and menu.shown and not sab.sliding then
       sab.dialogDirty = nil
       local ok, err = pcall(sab.DisplayDialog)
@@ -4209,6 +4233,7 @@ local function hookMapMenu()
     sab.topRows.dialog = nil
     if sab.pendingTarget and not sab.pendingTarget.station then sab.pendingTarget = nil end
     if not sab.pendingTarget and sab.room and not sab.room.station then sab.room = nil end
+    if not sab.pendingTarget then sab.direct.Ahead(nil) end
     return cleanup(...)
   end
   local onCloseElement = menu.onCloseElement
@@ -4338,6 +4363,7 @@ local function hookMenu()
         sab.RoomOver()
       end
     end
+    if menu.shown and menu.holomap ~= 0 and not sab.run and not sab.pendingTarget then sab.direct.AheadStep() end
     if menu.shown then
       local ok, err = pcall(lockPlans, menu)
       if not ok then sab.Error("the list of saved plans could not be switched: %s", tostring(err)) end
@@ -4406,6 +4432,7 @@ local function hookMenu()
     if discarded then plot.shrinkGrowth("build menu closed") end
     sab.run, sab.lastRun, sab.panelDirty, sab.panelTables, sab.panelFrame, sab.plansLocked = nil, nil, nil, nil, nil, nil
     sab.formTables, sab.topRows, sab.room, sab.sliding = nil, {}, nil, nil
+    sab.direct.Ahead(nil)
     sab.titleList, sab.listOpen = nil, nil
     -- a new plot's run waiting for its dock room goes with the menu
     if sab.pendingTarget and sab.pendingTarget.waiting then sab.pendingTarget = nil end
