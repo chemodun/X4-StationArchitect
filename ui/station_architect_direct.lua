@@ -1750,8 +1750,9 @@ local function compare(run)
   return best
 end
 
--- The search ahead: it starts when the shown plan has stood for aheadWait seconds and takes aheadUnits a frame (mapUnits over the map, a frame costs more there); the run of the same plan goes on with it.
-direct.aheadWait, direct.aheadUnits, direct.mapUnits = 1, 12000, 6000
+-- The search ahead: it starts when the shown plan has stood for aheadWait seconds and takes so many units a frame, between
+-- aheadLeast and aheadMost, that a frame gets at most aheadSlow times as long as in the wait; the run of the same plan goes on with it.
+direct.aheadWait, direct.aheadLeast, direct.aheadMost, direct.aheadSlow = 1, 1000, 12000, 1.1
 -- bill, opts: what the run would get; nil drops it
 function direct.Ahead(bill, opts, spot)
   if not bill then
@@ -1767,12 +1768,19 @@ function direct.Ahead(bill, opts, spot)
   end
   sig = table.concat(sig, " ")
   if direct.ahead and direct.ahead.sig == sig then return end
-  direct.ahead = { sig = sig, bill = bill, opts = opts, spot = spot, since = getElapsedTime(), units = 0 }
+  direct.ahead = { sig = sig, bill = bill, opts = opts, spot = spot, since = getElapsedTime() }
 end
 
-function direct.AheadStep(units)
-  local a = direct.ahead
-  if not a or a.over or sab.run or sab.sliding or getElapsedTime() - a.since < direct.aheadWait then return end
+function direct.AheadStep()
+  local a, now = direct.ahead, getElapsedTime()
+  if not a or a.over or sab.run or sab.sliding then return end
+  local frame = a.at and now - a.at
+  a.at = now
+  if now - a.since < direct.aheadWait then
+    -- the panel was drawn just before: only the second half counts
+    if frame and now - a.since > direct.aheadWait / 2 then a.frames, a.time = (a.frames or 0) + 1, (a.time or 0) + frame end
+    return
+  end
   if not a.co then
     a.run = sab.FewRun(a.bill, a.opts, a.spot)
     a.key = a.run and keyOf(a.run)
@@ -1780,7 +1788,12 @@ function direct.AheadStep(units)
     if a.over then return end
     a.co = coroutine.create(compare)
   end
-  sab.grid.budget = units
+  local usual = a.frames and a.time / a.frames
+  if usual and frame then
+    a.frame = (a.frame or usual) * 0.9 + min(frame, 2 * usual) * 0.1
+    a.units = max(direct.aheadLeast, min(direct.aheadMost, (a.units or direct.aheadMost / 4) * (a.frame > usual * direct.aheadSlow and 0.96 or 1.03)))
+  end
+  sab.grid.budget = a.units or direct.aheadLeast
   local ok, result = coroutine.resume(a.co, a.run)
   if not ok then
     sab.Error("few connectors: the search ahead failed: %s", tostring(result))
