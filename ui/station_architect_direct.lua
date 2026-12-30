@@ -380,8 +380,11 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     return max(0, ceil((hi - stand.hi[k]) / 1000 - 0.001)) + max(0, ceil((stand.lo[k] - lo) / 1000 - 0.001))
   end
   local function inPlot(x1, y1, z1, x2, y2, z2)
-    if max(bb[4], x2) - min(bb[1], x1) > DX or max(bb[5], y2) - min(bb[2], y1) > DY or max(bb[6], z2) - min(bb[3], z1) > DZ then return false end
-    return not stand or grown(1, x1, x2) <= stand.spare[1] and grown(2, y1, y2) <= stand.spare[2] and grown(3, z1, z2) <= stand.spare[3]
+    local small = max(bb[4], x2) - min(bb[1], x1) <= DX and max(bb[5], y2) - min(bb[2], y1) <= DY and max(bb[6], z2) - min(bb[3], z1) <= DZ
+    if not stand then return small end
+    local a, b, c = grown(1, x1, x2), grown(2, y1, y2), grown(3, z1, z2)
+    if a + b + c == 0 then return true end -- the plot it has is free to use
+    return small and a <= stand.spare[1] and b <= stand.spare[2] and c <= stand.spare[3]
   end
 
   -- does the body stand free? q = partner index (skipped), lim = partner overlap allowed
@@ -696,7 +699,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   local over = false -- true while the plot is larger than asked for
   local function insert(it, any, on)
     local bs, bp, be
-    if over and it.deg < 3 and not any then -- never close the last way to go on
+    if over and it.deg < 3 and not any and not (stand and modules == #stand.nodes + 1) then -- never close the last way to go on
       local c = 0
       for i = 1, EN do
         if ends[i].turn <= it.turn and ends[i].ok then c = c + 1 end
@@ -991,7 +994,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       W = W + 2 + N / 16
       local n = node[ri(N)]
       local k = ri(#n.pose.s)
-      if n.turn <= it.turn and k ~= n.pose.own and not (n.pose.m.deck and (n.par or n.fixed or k > 1)) and not (n.shut and n.shut[k]) then
+      if n.turn <= it.turn and k <= n.pose.ns and k ~= n.pose.own and not (n.pose.m.deck and (n.par or n.fixed or k > 1)) and not (n.shut and n.shut[k]) then
         local s = n.pose.s[k]
         local l = posesOf(jointOf(s), it.macro)
         local p = l[ri(#l)]
@@ -1739,6 +1742,19 @@ local function plotOf(nodes)
   return km, km[1] * km[2] * km[3]
 end
 
+-- Whether an upgrade's new modules stay inside the plot the station has.
+local function inOwnPlot(nodes, stand)
+  for _, n in ipairs(nodes) do
+    if not n.fixed then
+      local a, b = { n.x1, n.y1, n.z1 }, { n.x2, n.y2, n.z2 }
+      for i = 1, 3 do
+        if a[i] < stand.lo[i] or b[i] > stand.hi[i] then return false end
+      end
+    end
+  end
+  return true
+end
+
 -- What the next search needs of a layout.
 local function remember(nodes)
   local l, no = {}, {}
@@ -1809,13 +1825,13 @@ local function pack(run, items, beat)
   end
   if not nodes and units ~= -1 then
     nodes, units, asked = search(nil)
-    local km3 = stand and nodes and select(2, plotOf(nodes))
+    local km3 = stand and nodes and not inOwnPlot(nodes, stand) and select(2, plotOf(nodes))
     if km3 and km3 > max(budget, asked) * direct.plotAccept then
       sab.Debug("few connectors: %d km3 where %.0f were asked for, once more with more room", km3, budget)
       local first, wanted, went = nodes, budget, asked
       budget = room(direct.plotFill)
       nodes, units, asked = search(nil)
-      if not nodes or select(2, plotOf(nodes)) >= km3 then nodes, budget, asked = first, wanted, went end
+      if not nodes or select(2, plotOf(nodes)) >= km3 then nodes, asked = first, max(wanted, went) end
     end
   end
   if not nodes then
