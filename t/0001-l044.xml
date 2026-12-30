@@ -124,6 +124,7 @@
       <t id="233">Every planned module is unticked: tick at least one</t>
       <t id="234">No blueprint of an ordinary habitat</t>
       <t id="235">Ordinary modules took the place of the extra-large ones: they make the better layout</t>
+      <t id="236">Only connection modules in the list, nothing to place: add another module</t>
 
       <!-- Section: Station Architect (90000) -->
       <t id="90000">Planning</t>
@@ -140,11 +141,11 @@
       <t id="90010">Layout</t>
       <t id="90011">Cube</t>
       <t id="90012">Compact</t>
-      <t id="90014">How a run arranges the modules. The panel remembers the choice; Fewer connectors is offered for new stations only</t>
+      <t id="90014">How a run arranges the modules. The panel remembers the choice</t>
       <t id="90015">Fewer connectors</t>
       <t id="90016">A square base, as close to a cube as modules and docks allow. Extra-large modules, where they fit, usually make it faster to build, but the plot larger. An upgrade grows on the shorter side</t>
       <t id="90017">A small plot: a base up to 2.5 times as long as wide, extra-large modules only where they take no more room. Can take longer to build than Cube</t>
-      <t id="90019">Modules snap onto each other, with few connection modules or none. The calculation takes longer, a minute or more for a large station; harder to extend, and the plot is often larger</t>
+      <t id="90019">Modules snap onto each other, on a station you extend also onto its free connections, with few connection modules or none. The calculation takes longer, a minute or more for a large station; the plot is often larger</t>
 
       <!-- Section: Debug (90900) -->
       <t id="90900">Debug</t>

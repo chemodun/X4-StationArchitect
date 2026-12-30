@@ -1,5 +1,5 @@
--- Station Architect: the "few connectors" layout of a new station. Modules snap onto each other, a connector stands only where nothing else
--- holds. Sizes, connections, approach zones and the connectors come from the game at run time.
+-- Station Architect: the "few connectors" layout. Modules snap onto each other and onto those of a standing station, a connector stands only
+-- where nothing else holds. Sizes, connections, approach zones and the connectors come from the game at run time.
 ---@diagnostic disable-next-line: unresolved-require
 local ffi = require("ffi")
 local C = ffi.C
@@ -14,6 +14,8 @@ local abs, min, max, floor, ceil, huge, exp = math.abs, math.min, math.max, math
 -- one-ended ones by best fit, then small groups are cut out and rebuilt under a falling limit of connectors.
 -- case = { items = { { macro, count, turn } }, modules = { [macro] = { box = { c, h }, snaps = { { name, pos, dir } }, zones = { { min, max } }, connector } } };
 -- BUDGET: km3 of plot, TOTAL: work units, most: the plot limit in km, tick(done, total): called while it works, weights: overrides of P.
+-- case.stand = { nodes = { { macro, pos, rows, shut, idx } }, km, spare, lo, hi }: a standing station, its modules stay (shut: connections taken) and
+-- carry the new ones; lo, hi: how far the plot reaches, spare: the km it may still grow, past: a module stands beyond it, per axis.
 -- Returns the nodes in build order (nil: none), the work done and the plot it went for. Same input, same result.
 local band, bxor = bit.band, bit.bxor
 local BIT = {} -- a lone bit's number
@@ -22,7 +24,7 @@ for i = 0, 31 do BIT[bit.lshift(1, i)] = i end
 local function crossesOf(nodes)
   local n = 0
   for _, node in ipairs(nodes) do
-    if node.pose.m.conn then n = n + 1 end
+    if node.pose.m.conn and not node.fixed then n = n + 1 end
   end
   return n
 end
@@ -45,11 +47,15 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     -- beat: connectors another plan needs; no search when the lower bound is above that (from sureFrom on times sure, never reached in tests), and it
     -- ends at the share tell when it is far from that
     beat = nil, sure = 1.5, sureFrom = 5, tell = 0.3, crossesOf = crossesOf,
+    -- stay on a standing station: often no connector at all from the start, the work goes into the plot
+    stayStand = 0.15,
     -- the caches' most: nodes put down, candidates, poses
     log = 2000, cands = 15000, poses = 60000,
     -- warm: the layout of a similar station to start from (direct.last), its share of the work
     warm = nil, warmShare = 0.4,
   }
+  local stand = case.stand
+  if stand then P.stay = P.stayStand end
   for k, v in pairs(weights or {}) do
     P[k] = v
   end
@@ -82,7 +88,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   table.sort(macros)
   for _, m in ipairs(macros) do
     local d = case.modules[m]
-    local e = { name = m, conn = d.connector and true or false, box = d.box, zones = {}, snaps = {} }
+    local e = { name = m, conn = d.connector and true or false, own = not d.standing, box = d.box, zones = {}, snaps = {} }
     for i, z in ipairs(d.zones) do
       e.zones[i] = {
         c = { (z.min[1] + z.max[1]) / 2, (z.min[2] + z.max[2]) / 2, (z.min[3] + z.max[3]) / 2 },
@@ -133,14 +139,18 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     end
     return j
   end
-  local function mkpose(m, own, R)
+  local function mkpose(m, own, R, shut)
     local e = M[m]
     local o = own and { rot(e.snaps[own].pos, R) } or { 0, 0, 0 }
     local p = { m = e, own = own, R = R, off = o, b = turned(e.box.c, e.box.h, R, o), z = {}, s = {}, ns = #e.snaps }
-    local at = e.snaps[own or 1].dir -- the root's neighbour takes its first connection
     for _, z in ipairs(e.zones) do
-      local side = z.side
-      if not side or side[1] * at[1] + side[2] * at[2] + side[3] * at[3] < 0.5 then p.z[#p.z + 1] = turned(z.c, z.h, R, o) end
+      local open = true -- but for the side it hangs on; the root's neighbour takes its first connection
+      for i, s in ipairs(z.side and e.snaps or {}) do
+        local held = i == (own or 1)
+        if shut then held = shut[i] end
+        if held and z.side[1] * s.dir[1] + z.side[2] * s.dir[2] + z.side[3] * s.dir[3] >= 0.5 then open = false end
+      end
+      if open then p.z[#p.z + 1] = turned(z.c, z.h, R, o) end
     end
     for i, s in ipairs(e.snaps) do
       local x, y, z = rot(s.pos, R)
@@ -206,6 +216,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   -- bodies by slabs of 1 km, as bit sets of 32 slots a word: LO.. those that begin in a slab or before it, HI.. those that end in it or after
   local modules = 0
   for _, it in ipairs(case.items) do modules = modules + (it.count or 1) end
+  if stand then modules = modules + #stand.nodes end
   local SLABS, WORDS = 24, max(64, ceil(modules / 8)) -- room for four times the modules
   local LOX, LOY, LOZ, HIX, HIY, HIZ, slots, slotted, NS = {}, {}, {}, {}, {}, {}, {}, {}, 0
   for i = 0, SLABS * WORDS do
@@ -256,7 +267,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       n.par.used[n.ps] = n
       n.par.kids = n.par.kids + 1
     end
-    if n.pose.m.conn then conns = conns + 1 end
+    if n.pose.m.conn and not n.fixed then conns = conns + 1 end
   end
   local function del(n)
     local i, l = n.i, N
@@ -333,20 +344,45 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       end
     end
     local B = max(BUDGET, need[1] * need[2] * need[3])
-    asked = B
-    for a = need[1], most do
-      for b = max(a, need[2]), most do
-        local c = min(most, floor(B / (a * b) + 1e-9))
-        if c >= max(b, need[3]) then shapes[#shapes + 1] = { a, b, c, v = (a * b * c) ^ 2 / (a * b + b * c + a * c) } end
+    local km = stand and stand.km or need
+    most = max(most, km[1], km[2], km[3])
+    B = max(B, km[1] * km[2] * km[3])
+    repeat
+      for a = km[1], most do
+        for b = stand and km[2] or max(a, need[2]), most do
+          local c = min(most, floor(B / (a * b) + 1e-9))
+          local d = { a, b, c }
+          table.sort(d)
+          if c >= (stand and km[3] or max(b, need[3])) and d[1] >= need[1] and d[2] >= need[2] and d[3] >= need[3] then
+            shapes[#shapes + 1] = { a, b, c, v = (a * b * c) ^ 2 / (a * b + b * c + a * c) }
+          end
+        end
       end
-    end
+      asked = B
+      B = B * 1.2 -- round a standing station the longest new module may need more
+    until #shapes > 0 or not stand or B > 2 * most ^ 3
     table.sort(shapes, function(p, q)
       if p.v ~= q.v then return p.v > q.v end
-      return p[1] < q[1]
+      if p[1] ~= q[1] then return p[1] < q[1] end
+      return p[2] < q[2]
     end)
   end
   if #shapes == 0 then return nil, W, asked end
-  local function inPlot(a, b, c) return a <= DX and b <= DY and c <= DZ end
+  local function grown(k, lo, hi) -- km the plot grows on an axis for the new modules; what stands may reach past it
+    if stand.past[k] then
+      local a, b = k == 1 and X1 or k == 2 and Y1 or Z1, k == 1 and X2 or k == 2 and Y2 or Z2
+      for i = 1, N do
+        if not node[i].fixed then lo, hi = min(lo, a[i]), max(hi, b[i]) end
+      end
+    else
+      lo, hi = min(bb[k], lo), max(bb[k + 3], hi)
+    end
+    return max(0, ceil((hi - stand.hi[k]) / 1000 - 0.001)) + max(0, ceil((stand.lo[k] - lo) / 1000 - 0.001))
+  end
+  local function inPlot(x1, y1, z1, x2, y2, z2)
+    if max(bb[4], x2) - min(bb[1], x1) > DX or max(bb[5], y2) - min(bb[2], y1) > DY or max(bb[6], z2) - min(bb[3], z1) > DZ then return false end
+    return not stand or grown(1, x1, x2) <= stand.spare[1] and grown(2, y1, y2) <= stand.spare[2] and grown(3, z1, z2) <= stand.spare[3]
+  end
 
   -- does the body stand free? q = partner index (skipped), lim = partner overlap allowed
   local last = 1
@@ -502,7 +538,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       end
     end
     c[8] = LN
-    return inPlot(max(bb[4], x2) - min(bb[1], x1), max(bb[5], y2) - min(bb[2], y1), max(bb[6], z2) - min(bb[3], z1))
+    return inPlot(x1, y1, z1, x2, y2, z2)
   end
 
   local ends, EN = {}, 0
@@ -520,9 +556,9 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   -- a deck offers nothing further: it hangs on its one connection, as the root on its first
   local function addEnds(n)
     local deck = n.pose.m.deck
-    if deck and n.par then return end
+    if deck and (n.par or n.fixed) then return end
     for k, s in ipairs(n.pose.s) do
-      if not n.used[k] and not (deck and k > 1) then
+      if not n.used[k] and not (n.shut and n.shut[k]) and not (deck and k > 1) then
         EN = EN + 1
         ends[EN] = { n = n, k = k, x = n.x + s.x, y = n.y + s.y, z = n.z + s.z, b = s.pb, ok = probeFree(n, k), turn = n.turn }
       end
@@ -604,10 +640,10 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     local seen = {}
     local best = 0
     for _, m in ipairs(macros) do
-      if M[m].conn then best = max(best, #M[m].snaps) end
+      if M[m].conn and M[m].own then best = max(best, #M[m].snaps) end
     end
     for _, m in ipairs(macros) do
-      if M[m].conn and #M[m].snaps >= min(best, 4) then
+      if M[m].conn and M[m].own and #M[m].snaps >= min(best, 4) then
         local k = sig(mkpose(m, nil, { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }))
         if not seen[k] then
           seen[k] = true
@@ -620,7 +656,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   do
     local seen = {}
     for _, m in ipairs(macros) do
-      if M[m].conn and #M[m].snaps >= 2 then
+      if M[m].conn and M[m].own and #M[m].snaps >= 2 then
         local k = sig(mkpose(m, nil, { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }))
         if not seen[k] then
           seen[k] = true
@@ -629,6 +665,14 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       end
     end
   end
+  local open = 0 -- connections a standing station offers
+  for _, f in ipairs(stand and stand.nodes or {}) do
+    f.pose = mkpose(f.macro, nil, f.rows, f.shut)
+    for k = 1, M[f.macro].deck and 0 or f.pose.ns do
+      if not f.shut[k] then open = open + 1 end
+    end
+  end
+  if stand and open == 0 then return nil, W, asked end
   do -- without a connector that branches, modules with too few connections never make one station
     local branch, n, ends = false, 0, 0
     for _, m in ipairs(conAll) do
@@ -637,7 +681,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     for _, it in ipairs(case.items) do
       n, ends = n + it.count, ends + it.count * M[it.macro].deg
     end
-    if not branch and ends < 2 * (n - 1) then return nil, W, asked end
+    if not branch and ends + open < 2 * (stand and n or n - 1) then return nil, W, asked end
   end
   local jr -- journal of added nodes
   local LIMIT, CC, MISS = huge, 1, P.miss -- connectors allowed, weight of a connector and of a missing module
@@ -805,13 +849,21 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
           n, d = n + 1, d + it.deg
         end
       end
-      LOW = max(LOW, ceil((2 * (n - 1) - d) / (big - 2)))
+      LOW = max(LOW, ceil((2 * (stand and n or n - 1) - d - open) / (big - 2)))
     end
   end
   if P.beat and LOW * (LOW >= P.sureFrom and P.sure or 1) > P.beat then return nil, -1 end
   -- the search: fewest connectors of a complete plan in this run, share of the work at the last change of LIMIT, when a plan first had the fewest
   -- possible (it ends P.stay later: done)
   local goal = { mine = huge, since = 0 }
+  function goal.pick() -- any module, on a standing station mostly a new one
+    local n = node[ri(N)]
+    for _ = 1, stand and 8 or 0 do
+      if n.par then break end
+      n = node[ri(N)]
+    end
+    return n
+  end
   local function chance() -- free connections of two modules that nearly meet
     local c = 0
     for i = 1, EN do
@@ -919,7 +971,9 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   end
   local olist, oc
   local function out(m)
-    if m and m.mark ~= stamp then
+    if m and m.fixed then
+      oc = huge
+    elseif m and m.mark ~= stamp then
       oc = oc + sub(m)
       olist[#olist + 1] = m
     end
@@ -931,14 +985,14 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       W = W + 2 + N / 16
       local n = node[ri(N)]
       local k = ri(#n.pose.s)
-      if n.turn <= it.turn and k ~= n.pose.own and not (n.pose.m.deck and (n.par or k > 1)) then
+      if n.turn <= it.turn and k ~= n.pose.own and not (n.pose.m.deck and (n.par or n.fixed or k > 1)) and not (n.shut and n.shut[k]) then
         local s = n.pose.s[k]
         local l = posesOf(jointOf(s), it.macro)
         local p = l[ri(#l)]
         local x, y, z, b, q = n.x + s.x, n.y + s.y, n.z + s.z, p.b, n.i
         local x1, y1, z1, x2, y2, z2 = x + b[1], y + b[2], z + b[3], x + b[4], y + b[5], z + b[6]
         local cross = n.pose.m.conn
-        local ok = inPlot(max(bb[4], x2) - min(bb[1], x1), max(bb[5], y2) - min(bb[2], y1), max(bb[6], z2) - min(bb[3], z1))
+        local ok = inPlot(x1, y1, z1, x2, y2, z2)
         if ok and not cross and min(min(x2, X2[q]) - max(x1, X1[q]), min(y2, Y2[q]) - max(y1, Y1[q]), min(z2, Z2[q]) - max(z1, Z1[q])) > 4.9 then ok = false end
         if ok then
           stamp = stamp + 1
@@ -998,7 +1052,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     wipe()
     pool = {}
     local d = { unpack(shapes[1 + (no - 1) % min(P.shapes, #shapes)]) }
-    for i = 3, 2, -1 do
+    for i = stand and 1 or 3, 2, -1 do
       local j = ri(i)
       d[i], d[j] = d[j], d[i]
     end
@@ -1006,9 +1060,14 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     LIMIT, CC, MISS, squeeze, goal.mine, goal.since = ceil(LOW * P.lim0) + 2, P.cc, P.miss2, false, huge, W / TOTAL
     for _, it in ipairs(items) do
       it.w = it.w0
-      if it ~= root then pool[#pool + 1] = it end
+      if stand or it ~= root then pool[#pool + 1] = it end
     end
-    add(mk(mkpose(root.macro, nil, { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }), 0, 0, 0, nil, nil, root, root.turn))
+    for _, f in ipairs(stand and stand.nodes or {}) do
+      local n = mk(f.pose, f.pos[1], f.pos[2], f.pos[3], nil, nil, nil, 1)
+      n.fixed, n.shut, n.idx = true, f.shut, f.idx
+      add(n)
+    end
+    if not stand then add(mk(mkpose(root.macro, nil, { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }), 0, 0, 0, nil, nil, root, root.turn)) end
     if any then
       DX, DY, DZ, LIMIT = most * 1000 - 20.1, most * 1000 - 20.1, most * 1000 - 20.1, huge
     end
@@ -1062,6 +1121,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   end
   -- hang the same tree on the turn 1 module that leaves the smallest branches
   local function reroot()
+    if stand then return end
     local low = huge
     for i = 1, N do
       low = min(low, node[i].turn)
@@ -1193,7 +1253,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
           want, r = ri(3) - 1, 0.5
         end
       elseif rnd() < P.mv then
-        local n = node[ri(N)]
+        local n = goal.pick()
         if n.item and n.par and n.kids == 0 then
           cut(n)
           if eject(n.item, P.etry) then
@@ -1206,7 +1266,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
         stamp = stamp + 1
         for i = 1, N do
           local n = node[i]
-          if n.pose.m.conn then
+          if n.pose.m.conn and not n.fixed then
             stamp = stamp + 1
             local c = sub(n)
             if not bc or c < bc then
@@ -1223,7 +1283,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       if r < 0.25 and conns > 0 then
         local c, pick = 0, ri(conns)
         for i = 1, N do
-          if node[i].pose.m.conn then
+          if node[i].pose.m.conn and not node[i].fixed then
             c = c + 1
             if c == pick then
               tryCut(node[i])
@@ -1233,7 +1293,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
         end
       end
       if r < 0.65 then -- around a point
-        local s = node[ri(N)]
+        local s = goal.pick()
         local cx, cy, cz = (s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2, (s.z1 + s.z2) / 2
         local l = {}
         for i = 1, N do
@@ -1254,7 +1314,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       else
         for _ = 1, max(want, 1) do
           if want == 0 then break end
-          local n = node[ri(N)]
+          local n = goal.pick()
           if n.par and (n.kids == 0 or rnd() < 0.2) then tryCut(n) end
           if #gone > want then break end
         end
@@ -1411,6 +1471,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     if best then break end
   end
   if not best then run(0, 0.25) end
+  if stand and not best then return nil, W, asked end
   spare, best, over, HASTE = best, nil, false, false
   local runs = {}
   local b0 = W / TOTAL
@@ -1456,6 +1517,7 @@ direct.warmDiffer, direct.warmShare = 0.1, 0.4
 direct.last = {} -- one for the plan, one for the same without extra-large modules
 -- the plot asked for, as times the modules' own volume; a layout over plotAccept times that is the player's question
 direct.plotFill, direct.plotAccept = 4.2, 1.35
+direct.plotFillStand = 3 -- on a standing station, it fills some of its own room; one far over that is searched again with plotFill
 
 function direct.Wanted(run) return run.layout == "few" end
 
@@ -1506,10 +1568,10 @@ end
 
 local IDENTITY = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }
 
--- What the packer needs of a macro; nil without a size or a connection.
-local function moduleData(macro, connector)
+-- What the packer needs of a macro; nil without a size or a connection (one that stands needs none).
+local function moduleData(macro, connector, stands)
   local s, conns = sab.sizes[macro], sab.Connections(macro)
-  if not s or #conns == 0 then return nil end
+  if not s or #conns == 0 and not stands then return nil end
   local d = { box = { c = { s.cX, s.cY, s.cZ }, h = { s.maxX, s.maxY, s.maxZ } }, snaps = {}, zones = {}, connector = connector }
   for i, c in ipairs(conns) do
     d.snaps[i] = { name = c.name, pos = c.pos, dir = sab.geo.unit(c.dir) }
@@ -1534,6 +1596,49 @@ local function connectors(race)
   return branches and own or all
 end
 
+-- The standing station for the packer (case.stand), round its own centre, its macros added to the case; nil when one has no size. A stacked
+-- station's entries at its origin offer no connection.
+local function standing(run, case)
+  local list, shut, lo, hi = {}, {}, { huge, huge, huge }, { -huge, -huge, -huge }
+  local stand = { nodes = list, km = {}, spare = {}, lo = {}, hi = {}, past = {}, centre = {}, volume = 0 }
+  for idx, macro in pairs(run.macros) do
+    if not case.modules[macro] then
+      local d = moduleData(macro, IsMacroClass(macro, "connectionmodule"), true)
+      if not d then
+        sab.Debug("few connectors: %s stands there and has no size", macro)
+        return nil
+      end
+      d.standing = d.connector -- the player may own no blueprint of it
+      case.modules[macro] = d
+    end
+    local b, h = run.boxes[idx], case.modules[macro].box.h
+    for i = 1, 3 do
+      lo[i], hi[i] = min(lo[i], b.min[i]), max(hi[i], b.max[i])
+    end
+    stand.volume = stand.volume + 8 * h[1] * h[2] * h[3] / 1e9
+    list[#list + 1], shut[idx] = { macro = macro, idx = idx }, {}
+  end
+  table.sort(list, function(a, b) return a.idx < b.idx end)
+  for _, c in ipairs(run.conns) do
+    if c.used or run.stacked and run.stackedIdx[c.entryIdx] then shut[c.entryIdx][c.name] = true end
+  end
+  for i = 1, 3 do
+    local a, b, c = run.plot.min[i], run.plot.max[i], floor((lo[i] + hi[i]) / 2)
+    stand.centre[i], stand.km[i] = c, ceil((hi[i] - lo[i] + 20.1) / 1000 - 0.0001)
+    -- as plot.change counts: a face holds up to 9 m before it
+    stand.lo[i], stand.hi[i], stand.spare[i] = a + 9 - c, b - 9 - c, floor(sab.plotLimit[i] - (b - a) / 1000 + 0.001)
+    stand.past[i] = lo[i] < a + 9 or hi[i] > b - 9
+  end
+  for _, n in ipairs(list) do
+    local p, c = run.poses[n.idx], stand.centre
+    n.pos, n.rows, n.shut = { p.x - c[1], p.y - c[2], p.z - c[3] }, p.rows, {}
+    for i, s in ipairs(case.modules[n.macro].snaps) do
+      n.shut[i] = shut[n.idx][s.name] or false
+    end
+  end
+  return stand
+end
+
 -- The packer's case of the run's bill and the modules' volume in km3; nil when a module can not take part.
 local function caseOf(run, items)
   local case, volume = { items = {}, modules = connectors(run.moduleRace or sab.LeadRace(items)) }, 0
@@ -1549,7 +1654,12 @@ local function caseOf(run, items)
       volume = volume + 8 * d.box.h[1] * d.box.h[2] * d.box.h[3] / 1e9
     end
   end
-  return #case.items > 0 and case or nil, volume
+  if #case.items == 0 then return nil end
+  if not run.fromEmpty then
+    case.stand = standing(run, case)
+    if not case.stand then return nil end
+  end
+  return case, volume
 end
 
 -- The roll (radians) sab.PoseForPair needs to turn a module onto node n's rows.
@@ -1568,31 +1678,34 @@ local function rollOf(n)
   return math.atan2(s, a[1] * b[1] + a[2] * b[2] + a[3] * b[3])
 end
 
--- The nodes as the run's items, moved to the plot: each on its carrier, the root dropped free.
+-- The nodes as the run's items, moved to the plot: each on its carrier, the root dropped free. What stands (nodes.centre) stays and is no item.
 local function emit(run, nodes)
-  local box = { min = { huge, huge, huge }, max = { -huge, -huge, -huge } }
+  local box, new = { min = { huge, huge, huge }, max = { -huge, -huge, -huge } }, {}
   for _, n in ipairs(nodes) do
+    if not n.fixed then new[#new + 1] = n end
+  end
+  for _, n in ipairs(new) do
     local lo, hi = { n.x1, n.y1, n.z1 }, { n.x2, n.y2, n.z2 }
     for i = 1, 3 do
       box.min[i], box.max[i] = min(box.min[i], lo[i]), max(box.max[i], hi[i])
     end
   end
   local centre = C.GetBuildPlotCenterOffset(sab.menu.container)
-  local o = { centre.x, centre.y, centre.z }
+  local o = nodes.centre or { centre.x, centre.y, centre.z }
   for i = 1, 3 do
-    o[i] = o[i] - (box.min[i] + box.max[i]) / 2
+    if not nodes.centre then o[i] = o[i] - (box.min[i] + box.max[i]) / 2 end
     box.min[i], box.max[i] = box.min[i] + o[i], box.max[i] + o[i]
   end
-  for i, s in ipairs(sab.PlotShift(box)) do
+  for i, s in ipairs(nodes.centre and {} or sab.PlotShift(box)) do
     o[i], box.min[i], box.max[i] = o[i] + s, box.min[i] + s, box.max[i] + s
   end
   local items, itemOf, crosses = {}, {}, 0
-  for i, n in ipairs(nodes) do
+  for i, n in ipairs(new) do
     local it, m, off = n.item and n.item.item or { macro = n.pose.m.name, isConnector = true }, n.pose.m, n.pose.off
     it.pack, it.gridRec = nil, nil
     if n.par then
       local base = itemOf[n.par]
-      it.pair = { entryIdx = base, predecessorConnection = n.par.pose.m.snaps[n.ps].name, connection = m.snaps[n.pose.own].name }
+      it.pair = { entryIdx = base or n.par.idx, predecessorConnection = n.par.pose.m.snaps[n.ps].name, connection = m.snaps[n.pose.own].name }
       it.roll, it.after = rollOf(n), base
     else
       it.free, it.rows, it.pos = true, n.pose.R, { x = n.x - off[1] + o[1], y = n.y - off[2] + o[2], z = n.z - off[3] + o[3] }
@@ -1653,7 +1766,9 @@ local function pack(run, items, beat)
   local case, volume = caseOf(run, items)
   if not case then return nil end
   local limit, count, progress = sab.plotLimit, #case.items, run.packProgress
-  local last, budget, weights = 0, max(1, volume * direct.plotFill), { beat = beat, warmShare = direct.warmShare }
+  local last, budget, weights, stand = 0, max(1, volume * direct.plotFill), { beat = beat, warmShare = direct.warmShare }, case.stand
+  local function room(fill) return fill * volume + max(fill * stand.volume, stand.km[1] * stand.km[2] * stand.km[3]) end
+  if stand then budget = room(direct.plotFillStand) end
   for k, v in pairs(direct.weights or {}) do
     weights[k] = v
   end
@@ -1676,7 +1791,7 @@ local function pack(run, items, beat)
     )
   end
   local nodes, units, asked, warm, same
-  local before = direct.last[progress.pack]
+  local before = not stand and direct.last[progress.pack]
   if before and similar(before, case.items) then
     nodes, units, asked, same = search(before)
     if nodes and select(2, plotOf(nodes)) > max(budget, asked) * direct.plotAccept then nodes = nil end
@@ -1688,6 +1803,14 @@ local function pack(run, items, beat)
   end
   if not nodes and units ~= -1 then
     nodes, units, asked = search(nil)
+    local km3 = stand and nodes and select(2, plotOf(nodes))
+    if km3 and km3 > max(budget, asked) * direct.plotAccept then
+      sab.Debug("few connectors: %d km3 where %.0f were asked for, once more with more room", km3, budget)
+      local first, wanted, went = nodes, budget, asked
+      budget = room(direct.plotFill)
+      nodes, units, asked = search(nil)
+      if not nodes or select(2, plotOf(nodes)) >= km3 then nodes, budget, asked = first, wanted, went end
+    end
   end
   if not nodes then
     if units == -1 then sab.Debug("few connectors: %d modules will hardly do with %d connectors, no search", count, beat) end
@@ -1695,7 +1818,8 @@ local function pack(run, items, beat)
   end
   local km, km3 = plotOf(nodes)
   -- one far over the plot is no start for the next
-  direct.last[progress.pack] = km3 <= max(budget, asked) * direct.plotAccept and remember(nodes) or nil
+  if not stand then direct.last[progress.pack] = km3 <= max(budget, asked) * direct.plotAccept and remember(nodes) or nil end
+  nodes.centre = stand and stand.centre
   local crosses = crossesOf(nodes)
   sab.Debug(
     "few connectors%s: %d modules, %d connectors, plot %d x %d x %d = %d km3 (%.0f asked for), %.0f M units, %.1f s, %.0f MB of Lua",
@@ -1714,9 +1838,9 @@ local function pack(run, items, beat)
   return { nodes = nodes, crosses = crosses, km = km, km3 = km3, same = warm and same, room = max(budget, asked) }
 end
 
--- all that decides a comparison: modules with their turns, the connectors at hand, the plot
+-- all that decides a comparison: modules with their turns, the connectors at hand, the plot, what stands
 local function keyOf(run)
-  local key, names = {}, {}
+  local key, names = { run.standKey or "" }, {}
   for _, items in ipairs({ run.items, run.plain and run.plain.items }) do
     local case = caseOf(run, items)
     if not case then return nil end
@@ -1773,7 +1897,7 @@ function direct.Ahead(bill, opts, spot)
     direct.ahead = nil
     return
   end
-  local sig = { tostring(opts.moduleRace), tostring(spot) }
+  local sig = { tostring(opts.moduleRace), tostring(spot), opts.standKey or "" }
   for _, l in ipairs({ bill, opts.plain }) do
     for _, b in ipairs(l) do
       sig[#sig + 1] = tostring(b.macro) .. "*" .. tostring(b.count) .. ":" .. tostring(b.turn)

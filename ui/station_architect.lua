@@ -119,21 +119,17 @@ function sab.ReadConfig()
   sab.panelDirty = true
 end
 
--- The layouts in the panel's order, and the one a run takes: the player's, or the eval override (grid.shape); few connectors is for new
--- stations only.
+-- The layouts in the panel's order, and the one a run takes: the player's, or the eval override (grid.shape).
 local LAYOUTS = { "cube", "box", "few" }
 local LAYOUT_TEXT = { cube = 90011, box = 90012, few = 90015 }
 local LAYOUT_TIP = { cube = 90016, box = 90017, few = 90019 }
-function sab.Layout(empty)
-  local layout = sab.grid.shape or sab.stationShape or "cube"
-  return layout == "few" and not empty and "cube" or layout
-end
+function sab.Layout() return sab.grid.shape or sab.stationShape or "cube" end
 
--- { id, name, tip } of the layouts a new (empty) or standing station can take, without except
-function sab.Layouts(empty, except)
+-- { id, name, tip } of the layouts, without except
+function sab.Layouts(except)
   local list = {}
   for _, id in ipairs(LAYOUTS) do
-    if id ~= except and (empty or id ~= "few") then list[#list + 1] = { id = id, name = tostring(ReadText(1972092448, LAYOUT_TEXT[id])), tip = tostring(ReadText(1972092448, LAYOUT_TIP[id])) } end
+    if id ~= except then list[#list + 1] = { id = id, name = tostring(ReadText(1972092448, LAYOUT_TEXT[id])), tip = tostring(ReadText(1972092448, LAYOUT_TIP[id])) } end
   end
   return list
 end
@@ -838,6 +834,19 @@ local function readPlanState(run, editor)
   end
   readStacked(run, plan)
   readPlot(run)
+end
+
+-- What stands, for the keys of the jobs that depend on it: every entry with its pose and connection, the plot's faces; "" for an empty plan.
+function sab.StandKey(entries)
+  if #entries == 0 then return "" end
+  local parts = {}
+  for i, e in ipairs(entries) do
+    local o = e.offset
+    parts[i] = string.format("%s@%.0f,%.0f,%.0f,%.2f,%.2f,%.2f<%d%s%s", e.macro, o.x, o.y, o.z, o.yaw, o.pitch, o.roll, e.predecessorIdx, e.predecessorConnection,
+      e.connection)
+  end
+  parts[#parts + 1] = "plot " .. plot.facesText(plot.extents())
+  return table.concat(parts, ";")
 end
 
 -- A plot's face distances from the station's position in metres, { pos = { x, y, z }, neg = { x, y, z } };
@@ -2171,7 +2180,8 @@ function sab.StartRun(items, connector, turns, gridRoute, opts)
   run.planCount = tonumber(C.GetNumBuildMapConstructionPlan(menu.holomap, false))
   run.fromEmpty = run.n == 0
   run.gridRoute = gridRoute
-  run.layout = gridRoute and sab.Layout(run.fromEmpty) or nil
+  run.layout = gridRoute and sab.Layout() or nil
+  if run.layout == "few" then run.standKey = sab.StandKey(sab.ReadPlan()) end
   wantConns(items, gridRoute)
   if run.layout == "few" and opts and opts.plain then
     local plain, _, last = billItems(opts.plain)
@@ -2224,8 +2234,17 @@ function sab.FewRun(bill, opts, spot)
   if not macroDataOk() then return nil end
   local items, _, last = billItems(bill, true)
   if not items[1] or last == 0 then return nil end
-  local run = { items = items, moduleRace = opts.moduleRace, started = getElapsedTime() }
-  sab.plotLimit = plot.limits(spot)
+  local run = { items = items, moduleRace = opts.moduleRace, started = getElapsedTime(), n = 0 }
+  if spot then
+    sab.plotLimit = plot.limits(true)
+  else
+    local editor = sab.Editor()
+    if not editor then return nil end
+    readPlanState(run, editor)
+    if engineLost then return nil end
+    run.standKey = sab.StandKey(sab.ReadPlan())
+  end
+  run.fromEmpty = run.n == 0
   wantConns(items, true)
   if opts.plain then
     local plain, _, turns = billItems(opts.plain, true)
@@ -2237,9 +2256,9 @@ end
 
 local function searchAhead(spec, plan, spot)
   if sab.run or sab.pendingTarget or not spot and not (sab.menu and sab.menu.shown and sab.menu.holomap ~= 0) then return end
-  if not plan.adds or sab.Layout(spot or #sab.ReadPlan() == 0) ~= "few" or not spot and #sab.ReadPlan() > 0 then return sab.direct.Ahead(nil) end
+  if not plan.adds or sab.Layout() ~= "few" then return sab.direct.Ahead(nil) end
   local bill, plain = sab.planner.Bills(spec, plan)
-  sab.direct.Ahead(bill, { moduleRace = spec.moduleRace, plain = plain }, spot)
+  sab.direct.Ahead(bill, { moduleRace = spec.moduleRace, plain = plain, standKey = not spot and sab.StandKey(sab.ReadPlan()) or nil }, spot)
 end
 
 -- A plan's room job, every dock kind at its whole need, so the player's counts and the cap leave it as it is; a new
@@ -2254,7 +2273,7 @@ local function roomJob(station, spec, plan, spot)
   end
   local entries = spot and {} or sab.ReadPlan()
   -- few connectors has no faces to fill: its layout takes every dock or does not come about
-  local layout = sab.Layout(#entries == 0)
+  local layout = sab.Layout()
   docks = docks and layout ~= "few"
   local parts = { #entries > 0 and tostring(station) or "empty", tostring(spec.moduleRace), "shape " .. layout,
     "limit " .. table.concat(plot.limits(spot), " ") }
@@ -2382,11 +2401,11 @@ function sab.StopLayout(reason, result, failed)
   sab.lastRun, sab.panelDirty = result, true
 end
 
--- the names of the layouts the run did not take; without a six-armed connector (run.kit) only few connectors is one
+-- the names of the layouts the run did not take; a new station without a six-armed connector (run.kit) has only few connectors
 function sab.OtherLayouts(run)
   local names = {}
-  for _, l in ipairs(sab.Layouts(run.fromEmpty, run.layout)) do
-    if run.kit or l.id == "few" then names[#names + 1] = l.name end
+  for _, l in ipairs(sab.Layouts(run.layout)) do
+    if run.kit or not run.fromEmpty or l.id == "few" then names[#names + 1] = l.name end
   end
   return table.concat(names, ", ")
 end
@@ -3084,9 +3103,17 @@ local function noBays(form, choices) return form == "ships" and choices ~= nil a
 -- Whether a plan places a module: a ship rate the station already covers adds none.
 local function placesAny(plan) return plan ~= nil and plan.adds and #sab.planner.Bill(plan) > 0 end
 
+-- Whether the module list has more than connection modules, which only set the type a run grows with.
+local function listPlaces()
+  for _, row in ipairs(sab.bill) do
+    if row.macro and not IsMacroClass(row.macro, "connectionmodule") then return true end
+  end
+  return false
+end
+
 -- why Run is off on a form: nothing chosen yet, nothing above what the station has, or nothing left to place; nil when the bill has a module
 local function idleHint(form, plan, choices)
-  if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or nil end
+  if form == "bill" then return #sab.bill == 0 and ReadText(PAGE, 187) or not listPlaces() and ReadText(PAGE, 236) or nil end
   if plan and plan.adds and #sab.planner.Bill(plan) == 0 then
     if next(plan.excluded or {}) then return ReadText(PAGE, 233) end
     if plan.noHabitat then return ReadText(PAGE, 234) end
@@ -3690,11 +3717,10 @@ local function addTargetTables(frame, tabOrder, y, bottom, idle, buttonHeight, c
   local input, dropdown, checkbox = kit.input, kit.dropdown, kit.checkbox
   local tip = ReadText(PAGE, 196)
   dropdown(input(ReadText(PAGE, 150), nil, tip), choices.moduleRaces, t.moduleRace, function(id) t.moduleRace = id end, nil, tip)
-  local empty = key == "dialog" or #sab.ReadPlan() == 0
   local layouts = {}
-  for _, l in ipairs(sab.Layouts(empty)) do layouts[#layouts + 1] = option(l.id, l.name, l.tip) end
+  for _, l in ipairs(sab.Layouts()) do layouts[#layouts + 1] = option(l.id, l.name, l.tip) end
   tip = ReadText(PAGE, 90014)
-  dropdown(input(ReadText(PAGE, 90010), nil, tip), layouts, sab.Layout(empty), function(id)
+  dropdown(input(ReadText(PAGE, 90010), nil, tip), layouts, sab.Layout(), function(id)
     sab.stationShape = id
     sab.WriteConfig("stationShape", id)
   end, nil, tip)
@@ -3970,7 +3996,7 @@ function sab.DisplayPanel()
       sab.bill = {}
       sab.lastRun, sab.panelDirty = nil, true
     end)
-    button(3, ReadText(PAGE, 103), function() return sab.run == nil and #sab.bill > 0 and sab.RouteOk() end, sab.RunBill, ReadText(PAGE, 205))
+    button(3, ReadText(PAGE, 103), function() return sab.run == nil and listPlaces() and sab.RouteOk() end, sab.RunBill, idleHint("bill") or ReadText(PAGE, 205))
     button(3, ReadText(PAGE, 105), sab.CanOptimizePlot(), sab.OptimizePlot, ReadText(PAGE, 201))
   end
 
