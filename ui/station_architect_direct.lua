@@ -45,7 +45,9 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     -- beat: connectors another plan needs; the search ends at the share tell when it is far from that
     beat = nil, tell = 0.3, crossesOf = crossesOf,
     -- the caches' most: nodes put down, candidates, poses
-    log = 2000, cands = 15000, poses = 6000,
+    log = 2000, cands = 15000, poses = 60000,
+    -- warm: the layout of a similar station to start from (direct.last), its share of the work
+    warm = nil, warmShare = 0.2,
   }
   for k, v in pairs(weights or {}) do
     P[k] = v
@@ -1322,6 +1324,77 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     end
   end
 
+  -- start from the layout of a similar station: its modules by macro and turn, the new ones go in, the usual rounds; nil without a layout
+  local function warmStart(old)
+    local free, taken, count = {}, {}, {}
+    for _, it in ipairs(items) do
+      free[it.macro] = free[it.macro] or {}
+      table.insert(free[it.macro], it)
+    end
+    for _, l in pairs(free) do
+      table.sort(l, function(a, b)
+        if a.turn ~= b.turn then return a.turn < b.turn end
+        return a.id < b.id
+      end)
+    end
+    local to, order = {}, {}
+    for i, n in ipairs(old) do
+      if n.id then order[#order + 1] = i end
+    end
+    table.sort(order, function(a, b)
+      a, b = old[a], old[b]
+      if a.turn ~= b.turn then return a.turn < b.turn end
+      return a.id < b.id
+    end)
+    for _, i in ipairs(order) do
+      local m = old[i].macro
+      count[m] = (count[m] or 0) + 1
+      to[i] = free[m] and free[m][count[m]]
+    end
+    local made = {}
+    wipe()
+    for i, n in ipairs(old) do -- each one after what it hangs on
+      local it, par = to[i], n.par and made[n.par]
+      if (not n.par or par) and M[n.macro] and not (n.id and not it) and not (it and par and it.turn < par.turn) then
+        made[i] = mk(mkpose(n.macro, n.own, n.R), n.x, n.y, n.z, par, n.ps, it, it and it.turn or n.turn)
+        add(made[i])
+        if it then taken[it] = true end
+      end
+    end
+    if N == 0 then return nil end
+    for i = N, 1, -1 do -- connectors that carry nothing
+      local n = node[i]
+      while n and n.par and n.pose.m.conn and n.kids == 0 do
+        local par = n.par
+        del(n)
+        n = par
+      end
+    end
+    bounds()
+    local d = {}
+    for k = 1, 3 do
+      d[k] = ceil((bb[k + 3] - bb[k] + 20.1) / 1000 - 0.0001)
+    end
+    while true do -- the room the budget leaves, on the shortest side
+      local k = d[1] <= d[2] and d[1] <= d[3] and 1 or d[2] <= d[3] and 2 or 3
+      if d[k] >= most or d[1] * d[2] * d[3] / d[k] * (d[k] + 1) > BUDGET then break end
+      d[k] = d[k] + 1
+    end
+    DX, DY, DZ = d[1] * 1000 - 20.1, d[2] * 1000 - 20.1, d[3] * 1000 - 20.1
+    LIMIT, CC, MISS, squeeze, goal.mine, goal.since = conns + 2, P.cc, P.miss2, false, huge, W / TOTAL
+    pool, jr = {}, {}
+    for _, it in ipairs(items) do
+      it.w = it.w0
+      if not taken[it] then pool[#pool + 1] = it end
+    end
+    recreate(false)
+    E, esoft = energy(), soft()
+    if #pool == 0 then save(conns + soft()) end
+    run(-1, P.warmShare)
+    return best and best.l
+  end
+  if P.warm then return warmStart(P.warm), W, asked end
+
   local spare
   over, HASTE = true, true
   for _ = 1, 3 do
@@ -1369,6 +1442,8 @@ end
 -- *** the run ***
 
 direct.unitsPerModule, direct.unitsLeast, direct.unitsMost = 5e5, 2e7, 5e7
+-- a finished layout is the start of the next one when at most this share of the modules differs
+direct.warmDiffer = 0.1
 -- the plot asked for, as times the modules' own volume; a layout over plotAccept times that is the player's question
 direct.plotFill, direct.plotAccept = 4.2, 1.35
 
@@ -1535,6 +1610,33 @@ local function plotOf(nodes)
   return km, km[1] * km[2] * km[3]
 end
 
+-- What the next search needs of a layout.
+local function remember(nodes)
+  local l, no = {}, {}
+  for i, n in ipairs(nodes) do
+    local p = n.pose
+    no[n] = i
+    l[i] = { macro = p.m.name, id = n.item and n.item.id, turn = n.turn, own = p.own, R = p.R, x = n.x, y = n.y, z = n.z, par = n.par and no[n.par], ps = n.ps }
+  end
+  return l
+end
+
+-- True when only few modules differ.
+local function similar(last, items)
+  local n, all, differ = {}, 0, 0
+  for _, it in ipairs(items) do
+    n[it.macro] = (n[it.macro] or 0) + 1
+    all = all + 1
+  end
+  for _, q in ipairs(last) do
+    if q.id then n[q.macro] = (n[q.macro] or 0) - 1 end
+  end
+  for _, c in pairs(n) do
+    differ = differ + abs(c)
+  end
+  return differ <= max(1, all * direct.warmDiffer)
+end
+
 -- One plan's layout, or nil: { nodes, crosses, km, km3, room }; beat: the connectors another one needs.
 ---@async
 local function pack(run, items, beat)
@@ -1546,25 +1648,40 @@ local function pack(run, items, beat)
     weights[k] = v
   end
   progress.module, progress.modules = 0, count
-  local nodes, units, asked = direct.Pack(
-    case,
-    budget,
-    max(direct.unitsLeast, min(direct.unitsMost, count * direct.unitsPerModule)),
-    min(limit[1], limit[2], limit[3]),
-    function(done, total)
-      if done - last > sab.grid.budget then
-        last = done
-        progress.module = min(count, floor(count * done / total))
-        coroutine.yield()
-      end
-    end,
-    weights
-  )
+  local function search(warm)
+    last, weights.warm = 0, warm
+    return direct.Pack(
+      case,
+      budget,
+      max(direct.unitsLeast, min(direct.unitsMost, count * direct.unitsPerModule)),
+      min(limit[1], limit[2], limit[3]),
+      function(done, total)
+        if done - last > sab.grid.budget then
+          last = done
+          progress.module = min(count, floor(count * done / (warm and total / 5 or total)))
+          coroutine.yield()
+        end
+      end,
+      weights
+    )
+  end
+  local nodes, units, asked, warm
+  if direct.last and similar(direct.last, case.items) then
+    nodes, units, asked = search(direct.last)
+    if nodes and select(2, plotOf(nodes)) > max(budget, asked) * direct.plotAccept then nodes = nil end
+    warm = nodes ~= nil
+    if not warm then sab.Debug("few connectors: nothing from the last layout, the full search") end
+  end
+  if not nodes then
+    nodes, units, asked = search(nil)
+  end
   if not nodes then return nil end
+  direct.last = remember(nodes)
   local km, km3 = plotOf(nodes)
   local crosses = crossesOf(nodes)
   sab.Debug(
-    "few connectors: %d modules, %d connectors, plot %d x %d x %d = %d km3 (%.0f asked for), %.0f M units, %.1f s, %.0f MB of Lua",
+    "few connectors%s: %d modules, %d connectors, plot %d x %d x %d = %d km3 (%.0f asked for), %.0f M units, %.1f s, %.0f MB of Lua",
+    warm and " from the last layout" or "",
     count,
     crosses,
     km[1],
