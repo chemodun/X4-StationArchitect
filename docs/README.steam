@@ -85,15 +85,15 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 [*] Set the options:
 [/list][list][list]
 [*] [b]Module race[/b]: the race whose modules and ship hulls the plan prefers; [b]Any[/b] chooses from all your blueprints. Habitats, and under [b]Self-sufficient workforce[/b] the modules that feed them, follow the race chosen at [b]Workforce[/b]. A new station's connection structures follow [b]Module race[/b]; under [b]Any[/b], the race holding most of the planned habitats and production modules, or your smallest connection structures when those modules are all generic.
-[*] [b]Layout[/b]: how the run lays the station out, the same for production, ships and both in one plan. Your last choice is the default for every next station, in the panel and in the map dialog, until you choose another one. It is kept in the savegame; a new game starts with [b]Cube[/b]. A station that already has modules shows [b]Cube[/b] while [b]Fewer connectors[/b] is your choice, and your choice stays for the next new station.
+[*] [b]Layout[/b]: how the run lays the station out, the same for production, ships and both in one plan. Your last choice is the default for every next station, in the panel and in the map dialog, until you choose another one. It is kept in the savegame; a new game starts with [b]Cube[/b].
 [list]
 [*] [b]Cube[/b] (the default): a square base, the station as close to a cube as its modules and docks allow. It takes extra-large habitats and storage where they fit, which usually makes the station faster to build, on a larger plot.
 [*] [b]Compact[/b]: a base chosen for a small plot, up to 2.5 times as long as wide. For a new station it also tries the base of [b]Cube[/b] when that may need less, and keeps the smaller plot. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve.
-[*] [b]Fewer connectors[/b], for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station). A plan with extra-large modules is calculated a second time without them when that is likely to save connection modules, unless you unticked a module: they stay only when that saves connection modules or, with as many of these, plot. The plan without them can need a dock area or pier more or less. The plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
+[*] [b]Fewer connectors[/b]: modules snap directly onto each other, connection modules stand only where nothing else holds. When you extend a station, its modules stay where they are and the new ones go onto its free connections, whichever layout it was built with. A station without a free connection (as one from a plan that holds only a list of modules, all at one point) needs one of the other two. That saves most of them, but the calculation takes longer (a minute or more for a large station). A plan with extra-large modules is calculated a second time without them when that is likely to save connection modules, unless you unticked a module: they stay only when that saves connection modules or, with as many of these, plot. The plan without them can need a dock area or pier more or less. The plot can be larger, and few connections stay free, so a later upgrade can need a few connection modules. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
 [/list]
 [/list]
 [/list]
-     A standing station keeps its place; in [b]Cube[/b] and [b]Compact[/b] it grows on its shorter side first.
+     A station you extend keeps its place; in [b]Cube[/b] and [b]Compact[/b] it grows on its shorter side first.
 [list][list]
 [*] [b]Full production chain[/b]: every intermediate ware down to raw resources and energy.
 [*] [b]Workforce[/b]: habitats for the workforce of the planned modules, and the race of that workforce, which sets what it eats. The list holds the races of your habitat blueprints. On an existing station it starts unticked while the station has no habitat.
@@ -218,9 +218,17 @@ In the game's Extension Options, the Station Architect page has five settings:
 
 [h2][2.51] - 2027-01-??[/h2]
 [list]
+[*] Added
+[list]
+[*] [b]Fewer connectors[/b] also for a station you extend: new modules go onto its free connections
+[/list]
 [*] Changed
 [list]
-[*] [b]Fewer connectors[/b] is faster: the search starts while the plan is shown, and a slightly changed plan starts from the last layout
+[*] [b]Fewer connectors[/b] is faster: the search starts while the plan is shown, and a slightly changed plan of a new station starts from the last layout
+[/list]
+[*] Fixed
+[list]
+[*] [b]Module list[/b] with nothing but connection modules: [b]Place modules[/b] is greyed out and says why
 [/list]
 [/list]
 [h2][2.50] - 2026-12-29[/h2]
