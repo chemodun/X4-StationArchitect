@@ -902,6 +902,12 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     end
     best = { cost = c, l = l }
     if #items == 1 then goal.done = true end
+    if stand and conns == 0 and not goal.done then -- no connector and no larger than what stands: nothing to gain
+      goal.done = true
+      for k = 1, 3 do
+        if ceil((bb[k + 3] - bb[k] + 20.1) / 1000 - 0.0001) > stand.km[k] then goal.done = false end
+      end
+    end
   end
 
   local root
@@ -1476,7 +1482,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   local runs = {}
   local b0 = W / TOTAL
   for s = 1, P.starts do
-    if goal.done then break end
+    if goal.done or stand and W > TOTAL then break end
     local f = W / TOTAL
     fresh(s)
     run(f, b0 + s * P.share)
@@ -1494,7 +1500,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   if not goal.done then
     order()
     local at = b0 + P.starts * P.share
-    for s = 1, floor(P.starts / 2) do
+    for s = 1, min(#runs, floor(P.starts / 2)) do
       load(runs[s])
       run(at - 1, at + P.share)
       at = at + P.share
@@ -1503,7 +1509,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       runs[s] = r
     end
     order()
-    load(runs[1])
+    if runs[1] then load(runs[1]) end
     run(at - 1, 0.985)
   end
   best = best or spare
