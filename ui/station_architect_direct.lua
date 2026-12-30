@@ -42,8 +42,9 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     -- the search: starts and shapes, each one's share of the work, the temperature from t0 to t2 over ph, the first limit of connectors (times the
     -- lower bound), its fall, the share without success that raises it, the share after which the plot grows, the share spent on at the lower bound, rounds between two roots
     starts = 8, shapes = 3, share = 0.02, t0 = 0.6, t2 = 0.35, ph = 0.02, lim0 = 1.5, drop = 0.35, stall = 0.02, widen = 0.4, stay = 0.02, rr = 500, big = 4,
-    -- beat: connectors another plan needs; the search ends at the share tell when it is far from that
-    beat = nil, tell = 0.3, crossesOf = crossesOf,
+    -- beat: connectors another plan needs; no search when the lower bound is above that (from sureFrom on times sure, never reached in tests), and it
+    -- ends at the share tell when it is far from that
+    beat = nil, sure = 1.5, sureFrom = 5, tell = 0.3, crossesOf = crossesOf,
     -- the caches' most: nodes put down, candidates, poses
     log = 2000, cands = 15000, poses = 60000,
     -- warm: the layout of a similar station to start from (direct.last), its share of the work
@@ -807,6 +808,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       LOW = max(LOW, ceil((2 * (n - 1) - d) / (big - 2)))
     end
   end
+  if P.beat and LOW * (LOW >= P.sureFrom and P.sure or 1) > P.beat then return nil, 0 end
   -- the search: fewest connectors of a complete plan in this run, share of the work at the last change of LIMIT, when a plan first had the fewest
   -- possible (it ends P.stay later: done)
   local goal = { mine = huge, since = 0 }
@@ -1673,6 +1675,7 @@ local function pack(run, items, beat)
   local before = direct.last[progress.pack]
   if before and similar(before, case.items) then
     nodes, units, asked = search(before)
+    if units == 0 then return nil end
     if nodes and select(2, plotOf(nodes)) > max(budget, asked) * direct.plotAccept then nodes = nil end
     warm = nodes ~= nil
     if not warm then sab.Debug("few connectors: nothing from the last layout, the full search") end
@@ -1680,7 +1683,10 @@ local function pack(run, items, beat)
   if not nodes then
     nodes, units, asked = search(nil)
   end
-  if not nodes then return nil end
+  if not nodes then
+    if units == 0 then sab.Debug("few connectors: %d modules need more than %d connectors, no search", count, beat) end
+    return nil
+  end
   local km, km3 = plotOf(nodes)
   -- one far over the plot is no start for the next
   direct.last[progress.pack] = km3 <= max(budget, asked) * direct.plotAccept and remember(nodes) or nil
