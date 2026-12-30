@@ -1356,7 +1356,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     for i, n in ipairs(old) do -- each one after what it hangs on
       local it, par = to[i], n.par and made[n.par]
       if (not n.par or par) and M[n.macro] and not (n.id and not it) and not (it and par and it.turn < par.turn) then
-        made[i] = mk(mkpose(n.macro, n.own, n.R), n.x, n.y, n.z, par, n.ps, it, it and it.turn or n.turn)
+        made[i] = mk(mkpose(n.macro, n.own, n.R), n.x, n.y, n.z, par, n.ps, it, it and it.turn or par and par.turn or n.turn)
         add(made[i])
         if it then taken[it] = true end
       end
@@ -1681,8 +1681,9 @@ local function pack(run, items, beat)
     nodes, units, asked = search(nil)
   end
   if not nodes then return nil end
-  direct.last[progress.pack] = remember(nodes)
   local km, km3 = plotOf(nodes)
+  -- one far over the plot is no start for the next
+  direct.last[progress.pack] = km3 <= max(budget, asked) * direct.plotAccept and remember(nodes) or nil
   local crosses = crossesOf(nodes)
   sab.Debug(
     "few connectors%s: %d modules, %d connectors, plot %d x %d x %d = %d km3 (%.0f asked for), %.0f M units, %.1f s, %.0f MB of Lua",
@@ -1698,7 +1699,29 @@ local function pack(run, items, beat)
     getElapsedTime() - run.started,
     collectgarbage("count") / 1024
   )
-  return { nodes = nodes, crosses = crosses, km = km, km3 = km3, room = max(budget, asked) }
+  return { nodes = nodes, crosses = crosses, km = km, km3 = km3, same = warm and units < 1000, room = max(budget, asked) }
+end
+
+-- all that decides a comparison: modules with their turns, the connectors at hand, the plot
+local function keyOf(run)
+  local key, names = {}, {}
+  for _, items in ipairs({ run.items, run.plain.items }) do
+    local case = caseOf(run, items)
+    if not case then return nil end
+    for _, it in ipairs(case.items) do
+      key[#key + 1] = it.macro .. ":" .. it.turn
+    end
+    key[#key + 1] = "|"
+    for macro in pairs(case.modules) do
+      names[macro] = true
+    end
+  end
+  local l = {}
+  for macro in pairs(names) do
+    l[#l + 1] = macro
+  end
+  table.sort(l)
+  return table.concat(key, " ") .. table.concat(l, " ") .. table.concat(sab.plotLimit, " ")
 end
 
 -- The layout over frames; without one the run stops (run.noLayout), one that needs far more plot than asked for is a question (run.largePlot).
@@ -1707,12 +1730,16 @@ end
 local function layout(run)
   run.packProgress = { pack = 1, packs = run.plain and 2 or 1, module = 0, modules = #run.items }
   local best = pack(run, run.items)
-  if run.plain then
+  local key = run.plain and keyOf(run)
+  if run.plain and not (best and best.same and key and key == direct.lost) then
     run.packProgress.pack = 2
     local plain = pack(run, run.plain.items, best and best.crosses)
     if plain and (not best or plain.crosses < best.crosses or plain.crosses == best.crosses and plain.km3 <= best.km3) then
       sab.Debug("few connectors: the extra-large modules save no connector, left out")
       best, run.turns, run.plainTaken = plain, run.plain.turns, true
+      direct.lost = nil
+    else
+      direct.lost = key or nil -- the same plan again needs no second search
     end
   end
   if not best then
