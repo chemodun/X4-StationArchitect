@@ -1750,8 +1750,8 @@ local function compare(run)
   return best
 end
 
--- The search ahead: it starts when the shown plan has stood for aheadWait seconds and takes aheadUnits a frame; the run of the same plan goes on with it.
-direct.aheadWait, direct.aheadUnits = 1, 12000
+-- The search ahead: it starts when the shown plan has stood for aheadWait seconds and takes aheadUnits a frame (mapUnits over the map, a frame costs more there); the run of the same plan goes on with it.
+direct.aheadWait, direct.aheadUnits, direct.mapUnits = 1, 12000, 6000
 -- bill, opts: what the run would get; nil drops it
 function direct.Ahead(bill, opts, spot)
   if not bill then
@@ -1770,7 +1770,7 @@ function direct.Ahead(bill, opts, spot)
   direct.ahead = { sig = sig, bill = bill, opts = opts, spot = spot, since = getElapsedTime(), units = 0 }
 end
 
-function direct.AheadStep()
+function direct.AheadStep(units)
   local a = direct.ahead
   if not a or a.over or sab.run or sab.sliding or getElapsedTime() - a.since < direct.aheadWait then return end
   if not a.co then
@@ -1780,7 +1780,7 @@ function direct.AheadStep()
     if a.over then return end
     a.co = coroutine.create(compare)
   end
-  sab.grid.budget = direct.aheadUnits
+  sab.grid.budget = units
   local ok, result = coroutine.resume(a.co, a.run)
   if not ok then
     sab.Error("few connectors: the search ahead failed: %s", tostring(result))

@@ -4191,7 +4191,7 @@ local function hookMapMenu()
         sab.RoomOver()
       end
     end
-    if menu.shown and (sab.dialog or pending and not pending.station) then sab.direct.AheadStep() end
+    if menu.shown and (sab.dialog or pending and not pending.station) then sab.direct.AheadStep(sab.direct.mapUnits) end
     if sab.dialogDirty and menu.shown and not sab.sliding then
       sab.dialogDirty = nil
       local ok, err = pcall(sab.DisplayDialog)
@@ -4363,7 +4363,7 @@ local function hookMenu()
         sab.RoomOver()
       end
     end
-    if menu.shown and menu.holomap ~= 0 and not sab.run and not sab.pendingTarget then sab.direct.AheadStep() end
+    if menu.shown and menu.holomap ~= 0 and not sab.run and not sab.pendingTarget then sab.direct.AheadStep(sab.direct.aheadUnits) end
     if menu.shown then
       local ok, err = pcall(lockPlans, menu)
       if not ok then sab.Error("the list of saved plans could not be switched: %s", tostring(err)) end
