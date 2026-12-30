@@ -1198,8 +1198,8 @@ function sab.OfferPlot(run)
     sab.Debug("%d of %d docks find no room within the plot cap (%d piers and %d docks stay): the player decides whether the rest is placed", noRoom[1], noRoom[2], piers, docks)
   end
   -- an upgrade is large only when the plot grows for it, and by the plot it leads to
-  local grows = run.largePlot and not run.fromEmpty
-  local offer = { sector = sector, price = 0, noRoom = noRoom, large = not grows and run.largePlot or nil }
+  local grows = change and run.largePlot and not run.fromEmpty
+  local offer = { sector = sector, price = 0, noRoom = noRoom, large = run.fromEmpty and run.largePlot or nil }
   if box and not plot.isFree(sector) then
     local size = plot.sizeOf(f)
     local price = plot.price(sector, size)
@@ -1215,7 +1215,7 @@ function sab.OfferPlot(run)
       box.min[1] / 1000, box.max[1] / 1000, box.min[2] / 1000, box.max[2] / 1000, box.min[3] / 1000, box.max[3] / 1000)
     offer.pos, offer.neg, offer.change, offer.size, offer.price = pos, neg, change, size, price
   end
-  if grows and change then
+  if grows then
     -- as plot.finish leaves it
     local w = select(4, plot.whole(f))
     if offer.price > 0 or plot.isFree(sector) or plot.price(sector, plot.sizeOf(w)) <= 0 then f = w end

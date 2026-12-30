@@ -933,7 +933,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     if stand then
       -- fits: no connector and the plot stays; no larger than what stands either: nothing to gain
       goal.fits = conns == 0 and grown(1, huge, -huge) + grown(2, huge, -huge) + grown(3, huge, -huge) == 0
-      best.fits, goal.done = goal.fits, goal.fits
+      best.fits, best.conns, goal.done = goal.fits, conns, goal.fits
       for k = 1, 3 do
         if ceil((bb[k + 3] - bb[k] + 20.1) / 1000 - 0.0001) > stand.km[k] then goal.done = false end
       end
@@ -1517,6 +1517,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     fresh(s)
     run(f, b0 + s * P.share)
     runs[s] = keep()
+    if stand and #items == 1 and (best or spare) then goal.done = true end -- every place of the one module is tried
   end
   local function order()
     for i, r in ipairs(runs) do
@@ -1542,7 +1543,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     if runs[1] then load(runs[1]) end
     run(at - 1, 0.985)
   end
-  if not best or spare and spare.fits and not best.fits then best = spare end
+  if not best or spare and (spare.fits and not best.fits or stand and #items == 1 and spare.conns < best.conns) then best = spare end
   return best and best.l, W, asked
 end
 -- *** the run ***
