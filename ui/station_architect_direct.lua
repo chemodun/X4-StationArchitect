@@ -49,6 +49,8 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     beat = nil, sure = 1.5, sureFrom = 5, tell = 0.3, crossesOf = crossesOf,
     -- stay on a standing station: often no connector at all from the start, the work goes into the plot
     stayStand = 0.15,
+    -- on a standing station: a place past its plot, a layout's cost for each km the plot grows and the most of it, less than a connector
+    past = 1, out = 0.25, outMost = 0.9,
     -- the caches' most: nodes put down, candidates, poses
     log = 2000, cands = 15000, poses = 60000,
     -- warm: the layout of a similar station to start from (direct.last), its share of the work
@@ -377,7 +379,17 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     else
       lo, hi = min(bb[k], lo), max(bb[k + 3], hi)
     end
-    return max(0, ceil((hi - stand.hi[k]) / 1000 - 0.001)) + max(0, ceil((stand.lo[k] - lo) / 1000 - 0.001))
+    -- as plot.change counts: a face that moves ends on a whole km from the station's position
+    local c, sum = stand.centre[k], 0
+    if hi > stand.hi[k] then
+      local face = (stand.hi[k] + 9 + c) / 1000
+      sum = max(face, ceil((hi + 10 + c) / 1000 - 0.001)) - face
+    end
+    if lo < stand.lo[k] then
+      local face = (9 - stand.lo[k] - c) / 1000
+      sum = sum + max(face, ceil((10 - lo - c) / 1000 - 0.001)) - face
+    end
+    return sum
   end
   local function inPlot(x1, y1, z1, x2, y2, z2)
     local small = max(bb[4], x2) - min(bb[1], x1) <= DX and max(bb[5], y2) - min(bb[2], y1) <= DY and max(bb[6], z2) - min(bb[3], z1) <= DZ
@@ -559,7 +571,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
   -- a deck offers nothing further: it hangs on its one connection, as the root on its first
   local function addEnds(n)
     local deck = n.pose.m.deck
-    if deck and (n.par or n.fixed) then return end
+    if deck and (n.par or n.fixed and not n.lone) then return end
     for k, s in ipairs(n.pose.s) do
       if not n.used[k] and not (n.shut and n.shut[k]) and not (deck and k > 1) then
         EN = EN + 1
@@ -635,6 +647,10 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       local a, c, d = min(bb[4], x + w[4]) - max(bb[1], x + w[1]), min(bb[5], y + w[5]) - max(bb[2], y + w[2]), min(bb[6], z + w[6]) - max(bb[3], z + w[3])
       if a > 0 and c > 0 and d > 0 then s = s + P.lane * a * c * d / 1e9 end
     end
+    if stand then
+      local lo, hi = stand.lo, stand.hi
+      if x1 < lo[1] or y1 < lo[2] or z1 < lo[3] or x2 > hi[1] or y2 > hi[2] or z2 > hi[3] then s = s + P.past end
+    end
     return s + P.turn * (turn - e.turn) / TURNS + P.noise * rnd()
   end
 
@@ -674,6 +690,14 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     for k = 1, M[f.macro].deck and 0 or f.pose.ns do
       if not f.shut[k] then open = open + 1 end
     end
+  end
+  -- nothing but docks no module hangs on: each takes one, as a dock that starts a new station
+  for _, f in ipairs(stand and open == 0 and stand.nodes or {}) do
+    local lone = M[f.macro].deck
+    for k = 1, f.pose.ns do
+      if f.shut[k] then lone = false end
+    end
+    if lone then f.lone, f.pose, open = true, mkpose(f.macro, nil, f.rows), open + 1 end
   end
   if stand and open == 0 then return nil, W, asked end
   do -- without a connector that branches, modules with too few connections never make one station
@@ -829,7 +853,8 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     return c
   end
   local function soft() -- the part besides connectors and missing modules
-    return P.box * (bb[4] - bb[1]) * (bb[5] - bb[2]) * (bb[6] - bb[3]) / 1e9 / BUDGET - P.free * openCount()
+    local out = stand and min(P.outMost, P.out * (grown(1, huge, -huge) + grown(2, huge, -huge) + grown(3, huge, -huge))) or 0
+    return out + P.box * (bb[4] - bb[1]) * (bb[5] - bb[2]) * (bb[6] - bb[3]) / 1e9 / BUDGET - P.free * openCount()
   end
   local function energy()
     local u = 0
@@ -904,11 +929,11 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       emit(n)
     end
     best = { cost = c, l = l }
-    if #items == 1 then goal.done = true end
-    if stand and not goal.done then
+    if #items == 1 and not stand then goal.done = true end
+    if stand then
       -- fits: no connector and the plot stays; no larger than what stands either: nothing to gain
       goal.fits = conns == 0 and grown(1, huge, -huge) + grown(2, huge, -huge) + grown(3, huge, -huge) == 0
-      goal.done = goal.fits
+      best.fits, goal.done = goal.fits, goal.fits
       for k = 1, 3 do
         if ceil((bb[k + 3] - bb[k] + 20.1) / 1000 - 0.0001) > stand.km[k] then goal.done = false end
       end
@@ -996,7 +1021,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       W = W + 2 + N / 16
       local n = node[ri(N)]
       local k = ri(#n.pose.s)
-      if n.turn <= it.turn and k <= n.pose.ns and k ~= n.pose.own and not (n.pose.m.deck and (n.par or n.fixed or k > 1)) and not (n.shut and n.shut[k]) then
+      if n.turn <= it.turn and k <= n.pose.ns and k ~= n.pose.own and not (n.pose.m.deck and (n.par or n.fixed and not n.lone or k > 1)) and not (n.shut and n.shut[k]) then
         local s = n.pose.s[k]
         local l = posesOf(jointOf(s), it.macro)
         local p = l[ri(#l)]
@@ -1075,7 +1100,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     end
     for _, f in ipairs(stand and stand.nodes or {}) do
       local n = mk(f.pose, f.pos[1], f.pos[2], f.pos[3], nil, nil, nil, 1)
-      n.fixed, n.shut, n.idx = true, f.shut, f.idx
+      n.fixed, n.shut, n.idx, n.lone = true, f.shut, f.idx, f.lone
       add(n)
     end
     if not stand then add(mk(mkpose(root.macro, nil, { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }), 0, 0, 0, nil, nil, root, root.turn)) end
@@ -1482,13 +1507,12 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     if best then break end
   end
   if not best then run(0, 0.25) end
-  if stand and not best then return nil, W, asked end
   spare, best, over, HASTE = best, nil, false, false
   local runs = {}
   local b0 = W / TOTAL
   for s = 1, P.starts do
     if goal.fits and W > TOTAL / 4 then goal.done = true end -- only a smaller box is left to win
-    if goal.done or stand and s > 1 and W > TOTAL then break end
+    if goal.done or stand and s > 1 and (W > TOTAL or not (best or spare)) then break end
     local f = W / TOTAL
     fresh(s)
     run(f, b0 + s * P.share)
@@ -1503,7 +1527,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       return a.no < b.no
     end)
   end
-  if not goal.done then
+  if not goal.done and not (stand and not (best or spare)) then
     order()
     local at = b0 + P.starts * P.share
     for s = 1, min(#runs, floor(P.starts / 2)) do
@@ -1518,7 +1542,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     if runs[1] then load(runs[1]) end
     run(at - 1, 0.985)
   end
-  best = best or spare
+  if not best or spare and spare.fits and not best.fits then best = spare end
   return best and best.l, W, asked
 end
 -- *** the run ***
@@ -1638,7 +1662,7 @@ local function standing(run, case)
     local a, b, c = run.plot.min[i], run.plot.max[i], floor((lo[i] + hi[i]) / 2)
     stand.centre[i], stand.km[i] = c, ceil((hi[i] - lo[i] + 20.1) / 1000 - 0.0001)
     -- as plot.change counts: a face holds up to 9 m before it
-    stand.lo[i], stand.hi[i], stand.spare[i] = a + 9 - c, b - 9 - c, floor(sab.plotLimit[i] - (b - a) / 1000 + 0.001)
+    stand.lo[i], stand.hi[i], stand.spare[i] = a + 9 - c, b - 9 - c, floor((sab.plotLimit[i] - (b - a) / 1000) * 1000 + 0.5) / 1000
     stand.past[i] = lo[i] < a + 9 or hi[i] > b - 9
   end
   for _, n in ipairs(list) do
