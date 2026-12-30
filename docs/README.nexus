@@ -89,7 +89,7 @@ Open the build menu of one of your stations. The Station Architect panel sits un
 [list]
 [*] [b]Cube[/b] (the default): a square base, the station as close to a cube as its modules and docks allow. It takes extra-large habitats and storage where they fit, which usually makes the station faster to build, on a larger plot.
 [*] [b]Compact[/b]: a base chosen for a small plot, up to 2.5 times as long as wide. For a new station it also tries the base of [b]Cube[/b] when that may need less, and keeps the smaller plot. In both, a station whose trade needs up to six pier docks takes short piers with one approach lane if its module race has one (of the game's own the Argon 1-Dock Short Pier), you own a connection structure with six arms, and the station has at most one build module for XL ships. It keeps to them up to twelve.
-[*] [b]Fewer connectors[/b], for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station). A plan with extra-large modules is calculated a second time without them, unless you unticked a module: they stay only when that saves connection modules or, with as many of these, plot. The plan without them can need a dock area or pier more or less. The plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
+[*] [b]Fewer connectors[/b], for new stations only: modules snap directly onto each other, connection modules stand only where nothing else holds. That saves most of them, but the calculation takes longer (a minute or more for a large station). A plan with extra-large modules is calculated a second time without them when that is likely to save connection modules, unless you unticked a module: they stay only when that saves connection modules or, with as many of these, plot. The plan without them can need a dock area or pier more or less. The plot can be larger, and few connections stay free for a later upgrade. The docks are laid out with the modules, so the room around the station is not checked beforehand: all of them find a place, or the run stops.
 [/list]
 [/list]
 [/list]
@@ -216,6 +216,13 @@ In the game's Extension Options, the Station Architect page has five settings:
 [/list]
 [size=3][u][b]Changelog[/b][/u][/size]
 
+[size=3][u][i][2.51] - 2027-01-??[/i][/u][/size]
+[list]
+[*] Changed
+[list]
+[*] [b]Fewer connectors[/b] is faster: the search starts while the plan is shown, and a slightly changed plan starts from the last layout
+[/list]
+[/list]
 [size=3][u][i][2.50] - 2026-12-29[/i][/u][/size]
 [list]
 [*] Added
