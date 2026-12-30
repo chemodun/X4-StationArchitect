@@ -198,6 +198,11 @@ In the game's Extension Options, the Station Architect page has five settings:
 
 ## Changelog
 
+### [2.51] - 2027-01-??
+
+- Changed
+  - **Fewer connectors** is faster: the search starts while the plan is shown, and a slightly changed plan starts from the last layout
+
 ### [2.50] - 2026-12-29
 
 - Added

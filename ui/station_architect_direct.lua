@@ -48,7 +48,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
     -- the caches' most: nodes put down, candidates, poses
     log = 2000, cands = 15000, poses = 60000,
     -- warm: the layout of a similar station to start from (direct.last), its share of the work
-    warm = nil, warmShare = 0.2,
+    warm = nil, warmShare = 0.4,
   }
   for k, v in pairs(weights or {}) do
     P[k] = v
@@ -1447,8 +1447,8 @@ end
 -- *** the run ***
 
 direct.unitsPerModule, direct.unitsLeast, direct.unitsMost = 5e5, 2e7, 5e7
--- a finished layout is the start of the next one when at most this share of the modules differs
-direct.warmDiffer = 0.1
+-- a finished layout is the start of the next one when at most this share of the modules differs; the share of a full search that one gets
+direct.warmDiffer, direct.warmShare = 0.1, 0.4
 direct.last = {} -- one for the plan, one for the same without extra-large modules
 -- the plot asked for, as times the modules' own volume; a layout over plotAccept times that is the player's question
 direct.plotFill, direct.plotAccept = 4.2, 1.35
@@ -1649,7 +1649,7 @@ local function pack(run, items, beat)
   local case, volume = caseOf(run, items)
   if not case then return nil end
   local limit, count, progress = sab.plotLimit, #case.items, run.packProgress
-  local last, budget, weights = 0, max(1, volume * direct.plotFill), { beat = beat }
+  local last, budget, weights = 0, max(1, volume * direct.plotFill), { beat = beat, warmShare = direct.warmShare }
   for k, v in pairs(direct.weights or {}) do
     weights[k] = v
   end
@@ -1664,7 +1664,7 @@ local function pack(run, items, beat)
       function(done, total)
         if done - last > sab.grid.budget then
           last = done
-          progress.module = min(count, floor(count * done / (warm and total / 5 or total)))
+          progress.module = min(count, floor(count * done / (warm and total * weights.warmShare or total)))
           coroutine.yield()
         end
       end,
