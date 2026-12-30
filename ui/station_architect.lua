@@ -2236,6 +2236,7 @@ function sab.FewRun(bill, opts, spot)
 end
 
 local function searchAhead(spec, plan, spot)
+  if sab.run or sab.pendingTarget or not spot and not (sab.menu and sab.menu.shown and sab.menu.holomap ~= 0) then return end
   if not plan.adds or sab.Layout(spot or #sab.ReadPlan() == 0) ~= "few" or not spot and #sab.ReadPlan() > 0 then return sab.direct.Ahead(nil) end
   local bill, plain = sab.planner.Bills(spec, plan)
   sab.direct.Ahead(bill, { moduleRace = spec.moduleRace, plain = plain }, spot)
@@ -2291,7 +2292,6 @@ function sab.RoomUpdate(ctx, spec, plan, spot)
   local menu = sab.menu
   if sab.run or sab.pendingTarget then return true end
   if not (plan and (spot or menu and menu.shown and menu.holomap ~= 0)) then return false end
-  searchAhead(spec, plan, spot)
   return roomJob(ctx.station, spec, plan, spot)
 end
 
@@ -3437,6 +3437,9 @@ local function prepareTarget(ctx, key)
       ok, plan = pcall(sab.planner.Plan, spec)
     end
   end
+  -- only now the plan is the one a run takes; without one no search
+  local aok, err = pcall(searchAhead, spec, ok and type(plan) == "table" and plan or {}, key == "dialog")
+  if not aok then sab.Error("search ahead failed: %s", tostring(err)) end
   form.ok, form.plan = ok, plan
   form.docking = syncDocks(form.t, ok and plan or nil)
   if ok then
@@ -4000,6 +4003,7 @@ end
 function sab.CloseDialog()
   -- a slider held as the frame goes is never released
   sab.dialog, sab.dialogFrame, sab.sliding = nil, nil, nil
+  if not sab.pendingTarget then sab.direct.Ahead(nil) end
   Helper.clearFrame(sab.mapMenu, DIALOG_LAYER)
 end
 
@@ -4214,6 +4218,7 @@ local function hookMapMenu()
         end
       else
         sab.pendingTarget = nil
+        sab.direct.Ahead(nil)
         sab.Debug("pending target dropped: the plot placement was left")
       end
     end
@@ -4363,7 +4368,10 @@ local function hookMenu()
         sab.RoomOver()
       end
     end
-    if menu.shown and menu.holomap ~= 0 and not sab.run and not sab.pendingTarget then sab.direct.AheadStep() end
+    -- only where the panel follows a changed plan
+    if menu.shown and menu.holomap ~= 0 and sab.expanded and sab.tab ~= "bill" and not sab.run and not sab.pendingTarget then
+      sab.direct.AheadStep()
+    end
     if menu.shown then
       local ok, err = pcall(lockPlans, menu)
       if not ok then sab.Error("the list of saved plans could not be switched: %s", tostring(err)) end

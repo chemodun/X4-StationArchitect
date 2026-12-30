@@ -635,7 +635,7 @@ function direct.Pack(case, BUDGET, TOTAL, most, tick, weights)
       branch = branch or #M[m].snaps > 2
     end
     for _, it in ipairs(case.items) do
-      n, ends = n + it.count, ends + it.count * #M[it.macro].snaps
+      n, ends = n + it.count, ends + it.count * M[it.macro].deg
     end
     if not branch and ends < 2 * (n - 1) then return nil, W, asked end
   end
@@ -1681,14 +1681,16 @@ local function pack(run, items, beat)
     nodes, units, asked, same = search(before)
     if nodes and select(2, plotOf(nodes)) > max(budget, asked) * direct.plotAccept then nodes = nil end
     warm = nodes ~= nil
-    if not warm and units ~= -1 then sab.Debug("few connectors: nothing from the last layout, the full search") end
+    if not warm and units ~= -1 then
+      sab.Debug("few connectors: nothing from the last layout, the full search")
+      direct.last[progress.pack], progress.share = nil, nil -- the bar starts again
+    end
   end
   if not nodes and units ~= -1 then
-    direct.last[progress.pack] = nil
     nodes, units, asked = search(nil)
   end
   if not nodes then
-    if units == -1 then sab.Debug("few connectors: %d modules need more than %d connectors, no search", count, beat) end
+    if units == -1 then sab.Debug("few connectors: %d modules will hardly do with %d connectors, no search", count, beat) end
     return nil
   end
   local km, km3 = plotOf(nodes)
@@ -1754,6 +1756,14 @@ local function compare(run)
   return best
 end
 
+-- direct.none: the last plan that has no layout; the search is the same every time, so it is not repeated
+---@async
+local function compareOnce(run)
+  local best = compare(run)
+  direct.none = not best and keyOf(run) or nil
+  return best
+end
+
 -- The search ahead: it starts when the shown plan has stood for aheadWait seconds and takes so many units a frame, between
 -- aheadLeast and aheadMost, that a frame gets at most aheadSlow times as long as in the wait; the run of the same plan goes on with it.
 direct.aheadWait, direct.aheadLeast, direct.aheadMost, direct.aheadSlow = 1, 1000, 12000, 1.1
@@ -1788,9 +1798,9 @@ function direct.AheadStep()
   if not a.co then
     a.run = sab.FewRun(a.bill, a.opts, a.spot)
     a.key = a.run and keyOf(a.run)
-    a.over = not a.key
+    a.over = not a.key or a.key == direct.none
     if a.over then return end
-    a.co = coroutine.create(compare)
+    a.co = coroutine.create(compareOnce)
   end
   local usual = a.frames and a.time / a.frames
   if usual and frame then
@@ -1844,7 +1854,11 @@ end
 -- Without a layout the run stops (run.noLayout), one that needs far more plot than asked for is a question (run.largePlot).
 ---@async
 local function layout(run)
-  local best = takeAhead(run) or compare(run)
+  local best = takeAhead(run)
+  if not best then
+    local key = keyOf(run)
+    if not key or key ~= direct.none then best = compareOnce(run) end
+  end
   if not best then
     run.noLayout = true
     return
